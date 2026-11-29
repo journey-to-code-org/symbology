@@ -26,6 +26,7 @@ before(async () => {
     if (path === '/app.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(siteFile('app.js'));
     if (path === '/styles.css') return res.writeHead(200, { 'content-type': 'text/css' }).end(siteFile('styles.css'));
     if (['/compress.js', '/art.js', '/eggs.js'].includes(path)) return res.writeHead(200, { 'content-type': 'text/javascript' }).end(siteFile(path.slice(1)));
+    if (path === '/hero/') return res.writeHead(200, { 'content-type': 'text/html' }).end(siteFile('hero/index.html'));
     const egg = /^\/egg\/([a-z]+)\/?$/.exec(path);
     if (egg) return res.writeHead(200, { 'content-type': 'text/html' }).end(siteFile(`egg/${egg[1]}/index.html`));
     if (path === '/dist/symbology-code.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(zubraElement);
@@ -314,15 +315,16 @@ test('the hero is generated, and a hidden header egg opens a random verified cod
   assert.equal(await page.locator('#egg-popover').isHidden(), true, 'Escape closes it');
 });
 
-test('every easter egg links to a page that exists on the site', { skip: !chrome && 'no Chrome' }, async () => {
+test('every code links to a page that exists on the site: the hero and each easter egg', { skip: !chrome && 'no Chrome' }, async () => {
   const { EGGS, SITE_BASE } = await import('../../site/eggs.js');
-  for (const egg of EGGS) {
-    assert.ok(egg.url.startsWith(SITE_BASE), egg.url);
-    const path = new URL(egg.url).pathname.replace(/^\/symbology/, '');
+  const targets = [{ name: 'hero', url: `${SITE_BASE}hero/`, heading: /Made with Symbology/ }, ...EGGS.map((egg) => ({ name: egg.name, url: egg.url, heading: new RegExp(egg.name) }))];
+  for (const target of targets) {
+    assert.ok(target.url.startsWith(SITE_BASE), `${target.name} points at the site: ${target.url}`);
+    const path = new URL(target.url).pathname.replace(/^\/symbology/, '');
     const page = await browser.newPage();
     const response = await page.goto(`${base}${path}`);
-    assert.equal(response.status(), 200, `${egg.name} at ${path}`);
-    assert.match(await page.locator('h1').textContent(), new RegExp(egg.name));
+    assert.equal(response.status(), 200, `${target.name} at ${path}`);
+    assert.match(await page.locator('h1').textContent(), target.heading);
     await page.close();
   }
 });
