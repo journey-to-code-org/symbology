@@ -131,6 +131,11 @@ const { svg, report } = styledQr(qr, 'https://example.org/jane', {
 // report: { ok, errors, warnings, level, version, score, budget, print: { minWidthMm } }
 ```
 
+[`examples/nu-finish/`](./examples/nu-finish/) is a complete worked example:
+a business-card code for a body shop with a spray-gun logo in its brand
+colours, proofed in Chrome. Try it in the browser with the
+[demo's Business card section](https://journey-to-code-org.github.io/symbology/#style).
+
 ### Designing with a language model
 
 `@journey-to-code/symbology/ai` lets an application describe a code in words
@@ -237,9 +242,14 @@ site asset path, then serve the repository root over HTTP:
 cargo build --release --target wasm32-unknown-unknown
 mkdir -p site/assets
 cp target/wasm32-unknown-unknown/release/symbology.wasm site/assets/
-cp js/qr.js site/assets/
+cp js/qr.js js/style.js site/assets/
 python -m http.server 8000
 ```
+
+The demo's **Business card** section designs styled codes: choose a preset,
+module and eye shapes, colours, a logo upload and a call to action. A badge
+shows whether the code scans, its level and version, and the smallest safe
+print size. Download stays disabled until the design verifies.
 
 Open `http://localhost:8000/site/`. GitHub Pages deployment is handled by
 `.github/workflows/pages.yml` on pushes to `main`.
