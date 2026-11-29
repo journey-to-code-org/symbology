@@ -6,7 +6,8 @@
 //! homography from module grid to frame; format read with BCH correction;
 //! unmasking; de-interleaving; Reed–Solomon correction; byte-mode parse.
 //!
-//! Only level M, byte mode and versions 1–10 are read: the symbols Kin draws.
+//! Byte mode and versions 1–10 are read, at any error-correction level: the
+//! symbols Kin draws (level M) and styled ones (`design.rs`, often Q or H).
 //!
 //! Resource limits, enforced here rather than by callers:
 //! - frames are at most [`MAX_WIDTH`] × [`MAX_HEIGHT`] and [`MAX_PIXELS`] in
@@ -24,6 +25,7 @@
 //! A frame is tried as dark-on-light first, then inverted if that fails.
 
 use super::{
+    ec::{self, Level},
     layout::{self, Grid, MAX_MODULES},
     rs, tables, QrError,
 };
@@ -188,10 +190,11 @@ fn read_triangle(
     let transform = geometry.transform()?;
     let mut dark = [0u8; MAX_MODULES];
     sample(binary, w, h, &transform, geometry.dim, &mut dark);
-    let (mask, _) = read_format(&dark, geometry.dim)?;
+    let (level, mask, _) = read_format(&dark, geometry.dim)?;
     let grid = Grid::with_function_patterns(version);
-    let (codewords, total) = read_codewords(&dark, &grid, version, mask);
-    let (data, data_length) = correct_blocks(&codewords[..total], version)?;
+    let blocks = ec::blocks(level, version);
+    let (codewords, total) = read_codewords(&dark, &grid, &blocks, mask);
+    let (data, data_length) = correct_blocks(&codewords[..total], &blocks)?;
     parse_byte_mode(&data[..data_length], version)
 }
 
@@ -972,8 +975,9 @@ fn sample(
 // Format, data and correction
 // ---------------------------------------------------------------------------
 
-/// Reads the two format copies and returns the mask of the closest valid word.
-fn read_format(dark: &[u8], dim: usize) -> Result<(u8, u32), QrError> {
+/// Reads the two format copies and returns the level and mask of the closest
+/// valid word (of the 32), with the word as read.
+fn read_format(dark: &[u8], dim: usize) -> Result<(Level, u8, u32), QrError> {
     let mut first = 0u32;
     let mut second = 0u32;
     let mut seen = [false; 15];
@@ -987,18 +991,17 @@ fn read_format(dark: &[u8], dim: usize) -> Result<(u8, u32), QrError> {
         *target |= value << bit;
         seen[bit as usize] = true;
     }
-    let valid = layout::all_format_words();
-    let mut best: Option<(u32, u8, u32)> = None;
+    let mut best: Option<(u32, Level, u8, u32)> = None;
     for word in [first, second] {
-        for (mask, &candidate) in valid.iter().enumerate() {
+        for (level, mask, candidate) in ec::all_format_words() {
             let distance = (word ^ candidate).count_ones();
-            if best.is_none_or(|(d, _, _)| distance < d) {
-                best = Some((distance, mask as u8, word));
+            if best.is_none_or(|(d, _, _, _)| distance < d) {
+                best = Some((distance, level, mask, word));
             }
         }
     }
     match best {
-        Some((distance, mask, word)) if distance <= 3 => Ok((mask, word)),
+        Some((distance, level, mask, word)) if distance <= 3 => Ok((level, mask, word)),
         _ => Err(QrError::Unsupported),
     }
 }
@@ -1008,12 +1011,11 @@ fn read_format(dark: &[u8], dim: usize) -> Result<(u8, u32), QrError> {
 fn read_codewords(
     dark: &[u8],
     grid: &Grid,
-    version: usize,
+    blocks: &ec::Blocks,
     mask: u8,
 ) -> ([u8; tables::MAX_CODEWORDS], usize) {
     let size = grid.size;
-    let total = tables::DATA_CODEWORDS[version - 1]
-        + tables::EC_PER_BLOCK[version - 1] * tables::block_data_lengths(version).count;
+    let total = blocks.total();
     let mut bytes = [0u8; tables::MAX_CODEWORDS];
     for (position, index) in grid.data_order().enumerate().take(total * 8) {
         let (row, column) = (index / size, index % size);
@@ -1027,32 +1029,32 @@ fn read_codewords(
 /// with their count.
 fn correct_blocks(
     codewords: &[u8],
-    version: usize,
-) -> Result<([u8; tables::MAX_DATA_CODEWORDS], usize), QrError> {
-    let lengths = tables::block_data_lengths(version);
-    let ec = tables::EC_PER_BLOCK[version - 1];
-    let mut blocks = [[0u8; tables::MAX_BLOCK_BYTES]; tables::MAX_BLOCKS];
-    let longest = lengths.as_slice().iter().copied().max().unwrap_or(0);
+    layout: &ec::Blocks,
+) -> Result<([u8; ec::MAX_DATA_CODEWORDS], usize), QrError> {
+    let lengths = layout.as_slice();
+    let check = layout.check;
+    let mut blocks = [[0u8; ec::MAX_BLOCK_BYTES]; ec::MAX_BLOCKS];
+    let longest = lengths.iter().copied().max().unwrap_or(0);
     let mut k = 0;
     for i in 0..longest {
-        for (block, &d) in blocks.iter_mut().zip(lengths.as_slice()) {
+        for (block, &d) in blocks.iter_mut().zip(lengths) {
             if i < d {
                 block[i] = codewords[k];
                 k += 1;
             }
         }
     }
-    for i in 0..ec {
-        for (block, &d) in blocks.iter_mut().zip(lengths.as_slice()) {
+    for i in 0..check {
+        for (block, &d) in blocks.iter_mut().zip(lengths) {
             block[d + i] = codewords[k];
             k += 1;
         }
     }
-    let mut data = [0u8; tables::MAX_DATA_CODEWORDS];
+    let mut data = [0u8; ec::MAX_DATA_CODEWORDS];
     let mut length = 0;
-    for (index, &d) in lengths.as_slice().iter().enumerate() {
-        let block = &mut blocks[index][..d + ec];
-        rs::correct(block, ec).ok_or(QrError::Uncorrectable)?;
+    for (index, &d) in lengths.iter().enumerate() {
+        let block = &mut blocks[index][..d + check];
+        rs::correct(block, check).ok_or(QrError::Uncorrectable)?;
         data[length..length + d].copy_from_slice(&block[..d]);
         length += d;
     }

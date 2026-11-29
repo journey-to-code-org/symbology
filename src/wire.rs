@@ -12,12 +12,107 @@
 //! The layouts are the ones Kin's `kin_qr_encode` and `kin_qr_decode` exports
 //! use, so a matrix from here draws with Kin's `<kin-qr>` unchanged.
 
-use super::{encode, QrError};
+use super::{
+    design::{self, Logo, LogoShape, Options},
+    ec::Level,
+    encode, QrError,
+};
 
 const MATRIX_MAGIC: &[u8; 4] = b"KQRM";
 const MATRIX_VERSION: u16 = 1;
 /// Bytes before the modules in a matrix: magic, version, reserved, side.
 pub const MATRIX_HEADER_BYTES: usize = 12;
+
+/// Bytes of design options before the payload in [`styled`]'s input.
+pub const DESIGN_OPTIONS_BYTES: usize = 16;
+const STYLED_MAGIC: &[u8; 4] = b"KQRS";
+const STYLED_VERSION: u16 = 1;
+/// Bytes before the modules in a styled matrix.
+pub const STYLED_HEADER_BYTES: usize = 32;
+/// "Choose for me" in a one-byte option.
+const AUTO: u8 = 0xFF;
+
+/// Builds a styled symbol (`design.rs`) from options and payload.
+///
+/// Input: 16 bytes of options, then the payload.
+///
+/// | Offset | Type | Option |
+/// | --- | --- | --- |
+/// | 0 | u8 | level: 0 L, 1 M, 2 Q, 3 H, 255 strongest that fits |
+/// | 1 | u8 | smallest version (1–10) |
+/// | 2 | u8 | largest version (1–10) |
+/// | 3 | u8 | mask 0–7, 255 lowest penalty |
+/// | 4 | u8 | logo: 0 none, 1 square, 2 circle |
+/// | 5 | u8 | reserved, 0 |
+/// | 6 | u16 | logo width, thousandths of the symbol side |
+/// | 8 | u16 | logo height, thousandths |
+/// | 10 | u16 | logo padding, hundredths of a module |
+/// | 12 | u16 | safety share, thousandths (1–1000) |
+/// | 14 | u16 | reserved, 0 |
+///
+/// Output: `KQRS`, format u16 = 1, then level, version, mask (u8 each), a
+/// reserved byte and u16; the side u32 (offset 12); the budget: blocks,
+/// check codewords per block, allowed spoiled codewords per block (u8
+/// each), a reserved byte, covered modules u32, and spoiled codewords for up
+/// to eight blocks (u8 each); then one byte per module, row-major: bit 0
+/// dark, bits 1–4 the [`design::Role`], bit 5 covered by the logo.
+pub fn styled(input: &[u8]) -> Result<Vec<u8>, QrError> {
+    if input.len() < DESIGN_OPTIONS_BYTES {
+        return Err(QrError::InvalidOptions);
+    }
+    let (head, data) = input.split_at(DESIGN_OPTIONS_BYTES);
+    let u16_at = |offset: usize| u16::from_le_bytes([head[offset], head[offset + 1]]);
+    let level = match head[0] {
+        AUTO => None,
+        number => Some(Level::from_number(number).ok_or(QrError::InvalidOptions)?),
+    };
+    let shape = match head[4] {
+        0 => None,
+        1 => Some(LogoShape::Square),
+        2 => Some(LogoShape::Circle),
+        _ => return Err(QrError::InvalidOptions),
+    };
+    let options = Options {
+        level,
+        min_version: usize::from(head[1]),
+        max_version: usize::from(head[2]),
+        mask: (head[3] != AUTO).then_some(head[3]),
+        logo: shape.map(|shape| Logo {
+            shape,
+            width: f64::from(u16_at(6)) / 1000.0,
+            height: f64::from(u16_at(8)) / 1000.0,
+            padding: f64::from(u16_at(10)) / 100.0,
+        }),
+        safety: f64::from(u16_at(12)) / 1000.0,
+    };
+    let symbol = design::design(data, &options)?;
+    let budget = symbol.budget;
+    let mut bytes = Vec::with_capacity(STYLED_HEADER_BYTES + symbol.size * symbol.size);
+    bytes.extend_from_slice(STYLED_MAGIC);
+    bytes.extend_from_slice(&STYLED_VERSION.to_le_bytes());
+    bytes.extend_from_slice(&[symbol.level.number(), symbol.version as u8, symbol.mask, 0]);
+    bytes.extend_from_slice(&0u16.to_le_bytes());
+    bytes.extend_from_slice(&(symbol.size as u32).to_le_bytes());
+    bytes.extend_from_slice(&[
+        budget.blocks as u8,
+        budget.check as u8,
+        budget.allowed as u8,
+        0,
+    ]);
+    bytes.extend_from_slice(&(budget.covered_modules as u32).to_le_bytes());
+    for &damaged in &budget.damaged {
+        bytes.push(damaged as u8);
+    }
+    for ((&dark, &role), &covered) in symbol
+        .modules()
+        .iter()
+        .zip(symbol.role_map())
+        .zip(symbol.covered_map())
+    {
+        bytes.push(dark | ((role as u8) << 1) | (u8::from(covered) << 5));
+    }
+    Ok(bytes)
+}
 
 /// Encodes `data` as a KQRM matrix.
 pub fn matrix(data: &[u8]) -> Result<Vec<u8>, QrError> {
@@ -108,6 +203,71 @@ mod tests {
         assert_eq!(matrix(b""), Err(QrError::Empty));
         let long = vec![b'a'; MAX_BYTES + 1];
         assert_eq!(matrix(&long), Err(QrError::TooLong));
+    }
+
+    fn options(level: u8, logo: u8, fraction: u16, safety: u16) -> Vec<u8> {
+        let mut head = vec![level, 1, 10, AUTO, logo, 0];
+        for value in [fraction, fraction, 50, safety, 0] {
+            head.extend_from_slice(&value.to_le_bytes());
+        }
+        head
+    }
+
+    #[test]
+    fn styled_layout_carries_level_roles_and_the_logo() {
+        let url = b"https://journey-to-code.org/cards/jane";
+        let mut input = options(AUTO, 2, 220, 500);
+        input.extend_from_slice(url);
+        let bytes = styled(&input).unwrap();
+        assert_eq!(&bytes[0..4], STYLED_MAGIC);
+        assert_eq!(bytes[6], Level::H.number());
+        let side = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+        assert_eq!(side, 17 + 4 * usize::from(bytes[7]));
+        assert_eq!(bytes.len(), STYLED_HEADER_BYTES + side * side);
+        let modules = &bytes[STYLED_HEADER_BYTES..];
+        let covered = modules.iter().filter(|&&m| m & 0x20 != 0).count();
+        assert_eq!(
+            covered as u32,
+            u32::from_le_bytes(bytes[20..24].try_into().unwrap())
+        );
+        assert!(covered > 0);
+        assert_eq!((modules[0] >> 1) & 0x0F, design::Role::Finder as u8);
+        let blocks = usize::from(bytes[16]);
+        assert!(bytes[24..24 + blocks].iter().all(|&d| d <= bytes[18]));
+    }
+
+    #[test]
+    fn styled_level_m_without_a_logo_is_the_plain_matrix() {
+        let text = b"kin://invite/abc";
+        let mut input = options(1, 0, 0, 500);
+        input.extend_from_slice(text);
+        let styled = styled(&input).unwrap();
+        let plain = matrix(text).unwrap();
+        let dark: Vec<u8> = styled[STYLED_HEADER_BYTES..]
+            .iter()
+            .map(|m| m & 1)
+            .collect();
+        assert_eq!(dark, &plain[MATRIX_HEADER_BYTES..]);
+    }
+
+    #[test]
+    fn styled_options_are_validated() {
+        assert_eq!(styled(&[0; 4]), Err(QrError::InvalidOptions));
+        for bad in [
+            options(4, 0, 0, 500),
+            options(AUTO, 3, 200, 500),
+            options(AUTO, 2, 900, 500),
+            options(AUTO, 0, 0, 0),
+            options(AUTO, 0, 0, 1001),
+        ] {
+            let mut input = bad;
+            input.extend_from_slice(b"https://x.y");
+            assert_eq!(styled(&input), Err(QrError::InvalidOptions));
+        }
+        assert_eq!(styled(&options(AUTO, 0, 0, 500)), Err(QrError::Empty));
+        let mut big = options(AUTO, 2, 600, 500);
+        big.extend_from_slice(b"https://journey-to-code.org/cards/jane");
+        assert_eq!(styled(&big), Err(QrError::LogoTooLarge));
     }
 
     #[cfg(feature = "decode")]

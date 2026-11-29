@@ -29,6 +29,8 @@ pub fn error_code(error: QrError) -> i32 {
         QrError::Malformed => 6,
         QrError::BadFrame => 7,
         QrError::FrameTooLarge => 8,
+        QrError::LogoTooLarge => 9,
+        QrError::InvalidOptions => 10,
     }
 }
 
@@ -215,6 +217,22 @@ pub unsafe extern "C" fn qr_encode(pointer: *const u8, len: usize) -> i32 {
     answer(wire::matrix(data))
 }
 
+/// Builds a styled symbol: `len` bytes at `pointer` are 16 bytes of design
+/// options then the payload; the answer is a `KQRS` matrix (both layouts are
+/// [`wire::styled`]'s).
+///
+/// # Safety
+/// `pointer` must point at `len` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn qr_design(pointer: *const u8, len: usize) -> i32 {
+    let input = if len == 0 {
+        &[][..]
+    } else {
+        std::slice::from_raw_parts(pointer, len)
+    };
+    answer(wire::styled(input))
+}
+
 /// Reads a frame (`wire::read_frame`'s layout) of `len` bytes at `pointer`;
 /// the answer is the payload.
 ///
@@ -329,11 +347,13 @@ mod tests {
             Malformed,
             BadFrame,
             FrameTooLarge,
+            LogoTooLarge,
+            InvalidOptions,
         ];
         let mut codes: Vec<i32> = all.iter().map(|&e| error_code(e)).collect();
         codes.sort();
         codes.dedup();
-        assert_eq!(codes, (1..=8).collect::<Vec<_>>());
+        assert_eq!(codes, (1..=10).collect::<Vec<_>>());
     }
 
     #[cfg(feature = "decode")]
