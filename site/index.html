@@ -6,8 +6,10 @@
     <meta name="theme-color" content="#f5f4ee">
     <meta name="description" content="Generate and scan QR codes and linear barcodes in your browser, powered by dependency-free Rust and WebAssembly.">
     <title>Symbology — Make a mark. Read a mark.</title>
-    <link rel="stylesheet" href="./styles.css">
-    <script type="module" src="./app.js"></script>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'%3E%3Cpath d='M0 0h1v1H0zM1 1h1v1H1z' fill='%2317241f'/%3E%3Cpath d='M1 0h1v1H1z' fill='%238db323'/%3E%3C/svg%3E">
+    <!-- The ?v= placeholder becomes the commit on deploy (pages.yml), so a new page never runs old cached scripts. -->
+    <link rel="stylesheet" href="./styles.css?v=__BUILD__">
+    <script type="module" src="./app.js?v=__BUILD__"></script>
   </head>
   <body>
     <header class="topbar">

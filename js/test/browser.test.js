@@ -21,7 +21,7 @@ let browser, server, base;
 before(async () => {
   if (!chrome) return;
   server = createServer((req, res) => {
-    const path = req.url.replace(/^\/symbology(?:\/|$)/, '/');
+    const path = req.url.replace(/\?.*$/, '').replace(/^\/symbology(?:\/|$)/, '/');
     if (path === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(siteFile('index.html'));
     if (path === '/app.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(siteFile('app.js'));
     if (path === '/styles.css') return res.writeHead(200, { 'content-type': 'text/css' }).end(siteFile('styles.css'));

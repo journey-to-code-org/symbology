@@ -1,5 +1,6 @@
-import { loadQr } from './assets/qr.js';
-import { styledQr } from './assets/style.js';
+// The ?v= placeholder becomes the commit on deploy (pages.yml), so these always match the page.
+import { loadQr } from './assets/qr.js?v=__BUILD__';
+import { styledQr } from './assets/style.js?v=__BUILD__';
 
 const $ = (selector) => document.querySelector(selector);
 const elements = {
@@ -350,7 +351,7 @@ styleInputs.download.addEventListener('click', downloadStyled);
 
 async function initialize() {
   try {
-    const wasmUrl = new URL('./assets/symbology.wasm', import.meta.url);
+    const wasmUrl = new URL('./assets/symbology.wasm?v=__BUILD__', import.meta.url);
     api = await loadQr(wasmUrl);
     elements.preview.replaceChildren();
     elements.previewSize.textContent = 'Ready when you are';
