@@ -27,6 +27,10 @@ jobs:
           cp js/qr.js _site/assets/qr.js
           cp js/style.js _site/assets/style.js
           cp target/wasm32-unknown-unknown/release/symbology.wasm _site/assets/symbology.wasm
+          # Version every asset URL with the commit, so browsers never pair a new page with old
+          # cached scripts or styles (Pages caches each file for 10 minutes).
+          sed -i "s/__BUILD__/${GITHUB_SHA::12}/g" _site/index.html _site/app.js
+          ! grep -R "__BUILD__" _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
