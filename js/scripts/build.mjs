@@ -23,6 +23,10 @@ if (cargo.status !== 0) throw new Error(`cargo build failed with exit code ${car
 mkdirSync(outputDirectory, { recursive: true });
 copyFileSync(wasmPath, resolve(packageRoot, 'symbology.wasm'));
 
+// The style contract as a plain JSON file, for tools that read schemas rather than import them.
+const { styleSchema } = await import('../schema.js');
+writeFileSync(resolve(packageRoot, 'style.schema.json'), `${JSON.stringify(styleSchema, null, 2)}\n`);
+
 for (const [emit, filename] of [
   ['element', 'symbology-code.js'],
   ['dts', 'symbology-code.d.ts'],
