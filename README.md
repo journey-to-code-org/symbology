@@ -64,8 +64,18 @@ import '@journey-to-code/symbology/symbology-code';
 ```
 
 The widget lets a visitor generate QR, Code 128, Code 39, and EAN-13 symbols
-and download them as SVG. Zubra is only a development dependency; consuming
-the compiled element does not install Zubra or its runtime. Build or pack the
+and download them as SVG. QR codes can be styled with a logo through
+attributes (`preset`, `logo`, `logo-size`, `cta`, `qr-style`) or by the
+visitor in the widget itself. Styled designs are verified like
+`styledQr()`'s:
+
+```html
+<symbology-code value="https://example.com/jane" preset="liquid" logo="/logo.svg" cta="SCAN ME"></symbology-code>
+```
+
+See [`js/README.md`](./js/README.md#custom-element) for every attribute.
+Zubra is only a development dependency; consuming the compiled element does
+not install Zubra or its runtime. Build or pack the
 JavaScript package with `npm --prefix js run build` (Rust and the
 `wasm32-unknown-unknown` target are required).
 
@@ -130,6 +140,11 @@ const { svg, report } = styledQr(qr, 'https://example.org/jane', {
 });
 // report: { ok, errors, warnings, level, version, score, budget, print: { minWidthMm } }
 ```
+
+[`examples/nu-finish/`](./examples/nu-finish/) is a complete worked example:
+a business-card code for a body shop with a spray-gun logo in its brand
+colours, proofed in Chrome. Try it in the browser with the
+[demo's Business card section](https://journey-to-code-org.github.io/symbology/#style).
 
 ### Designing with a language model
 
@@ -237,9 +252,14 @@ site asset path, then serve the repository root over HTTP:
 cargo build --release --target wasm32-unknown-unknown
 mkdir -p site/assets
 cp target/wasm32-unknown-unknown/release/symbology.wasm site/assets/
-cp js/qr.js site/assets/
+cp js/qr.js js/style.js site/assets/
 python -m http.server 8000
 ```
+
+The demo's **Business card** section designs styled codes: choose a preset,
+module and eye shapes, colours, a logo upload and a call to action. A badge
+shows whether the code scans, its level and version, and the smallest safe
+print size. Download stays disabled until the design verifies.
 
 Open `http://localhost:8000/site/`. GitHub Pages deployment is handled by
 `.github/workflows/pages.yml` on pushes to `main`.

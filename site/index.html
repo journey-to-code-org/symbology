@@ -17,6 +17,7 @@
       </a>
       <nav aria-label="Main navigation">
         <a href="#make">Make</a>
+        <a href="#style">Style</a>
         <a href="#scan">Scan</a>
         <a class="source-link" href="https://github.com/journey-to-code-org/symbology">Source <span aria-hidden="true">↗</span></a>
       </nav>
@@ -32,7 +33,7 @@
             <a class="button button-dark" href="#make">Make a code <span aria-hidden="true">↓</span></a>
             <a class="text-link" href="#scan">Try the scanner <span aria-hidden="true">↗</span></a>
           </div>
-          <div class="hero-proof"><span>QR</span><span>CODE 128</span><span>CODE 39</span><span>EAN-13</span><span>100% local</span></div>
+          <div class="hero-proof"><span>QR</span><span>LOGO QR</span><span>CODE 128</span><span>CODE 39</span><span>EAN-13</span><span>100% local</span></div>
         </div>
         <div class="hero-art" aria-hidden="true">
           <div class="art-card art-qr"><span class="art-caption">01 / MATRIX</span><div class="qr-art"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
@@ -76,9 +77,110 @@
         </div>
       </section>
 
+      <section id="style" class="tool-section">
+        <div class="section-heading">
+          <div><p class="eyebrow">02 — BUSINESS CARD</p><h2>Make it yours, keep it scannable.</h2></div>
+          <p>Add your logo, shapes, and colours. Every design is decoded back before you can download it, so a code that will not scan never leaves this page.</p>
+        </div>
+        <div class="tool-card generator styler">
+          <form id="style-form" class="tool-controls" autocomplete="off">
+            <label class="field-label" for="style-url">LINK</label>
+            <input id="style-url" type="url" maxlength="213" spellcheck="false" value="https://example.com/jane-doe?ref=card">
+            <p id="style-url-hint" class="field-hint">A URL. Under 58 bytes leaves room for a logo; shorter is sturdier.</p>
+            <div class="field-row">
+              <label class="field-label">PRESET
+                <select id="style-preset">
+                  <option value="classic">Classic</option>
+                  <option value="corporate" selected>Corporate</option>
+                  <option value="minimal-dots">Minimal dots</option>
+                  <option value="liquid">Liquid</option>
+                  <option value="bars">Bars</option>
+                  <option value="monochrome-print">Monochrome print</option>
+                </select>
+              </label>
+              <label class="field-label">MODULES
+                <select id="style-shape">
+                  <option value="">From preset</option>
+                  <option value="square">Square</option>
+                  <option value="rounded">Rounded</option>
+                  <option value="dot">Dot</option>
+                  <option value="diamond">Diamond</option>
+                  <option value="squircle">Squircle</option>
+                  <option value="liquid">Liquid</option>
+                  <option value="bars-vertical">Vertical bars</option>
+                  <option value="bars-horizontal">Horizontal bars</option>
+                </select>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field-label">EYE FRAME
+                <select id="style-eye-frame">
+                  <option value="">From preset</option>
+                  <option value="square">Square</option>
+                  <option value="rounded">Rounded</option>
+                  <option value="circle">Circle</option>
+                  <option value="leaf">Leaf</option>
+                </select>
+              </label>
+              <label class="field-label">EYE CENTRE
+                <select id="style-eye-ball">
+                  <option value="">From preset</option>
+                  <option value="square">Square</option>
+                  <option value="rounded">Rounded</option>
+                  <option value="circle">Circle</option>
+                  <option value="diamond">Diamond</option>
+                  <option value="leaf">Leaf</option>
+                </select>
+              </label>
+            </div>
+            <div class="field-row colour-row">
+              <label class="field-label">CODE <input id="style-foreground" type="color" value="#0b2545"></label>
+              <label class="field-label">EYES <input id="style-eye-colour" type="color" value="#8d6a00"></label>
+              <label class="field-label">PAPER <input id="style-background" type="color" value="#ffffff"></label>
+            </div>
+            <label class="upload-button style-upload" for="style-logo"><span aria-hidden="true">↑</span> <span id="style-logo-name">Add a logo (SVG, PNG, JPEG)</span></label>
+            <input id="style-logo" class="visually-hidden" type="file" accept="image/svg+xml,image/png,image/jpeg,image/webp">
+            <div id="style-logo-controls" class="field-row" hidden>
+              <label class="field-label">LOGO SIZE <span id="style-logo-size-value">22%</span>
+                <input id="style-logo-size" type="range" min="10" max="40" step="1" value="22">
+              </label>
+              <label class="field-label">BACKING
+                <select id="style-logo-shape">
+                  <option value="circle">Circle</option>
+                  <option value="square">Square</option>
+                </select>
+              </label>
+            </div>
+            <button id="style-logo-clear" class="text-button" type="button" hidden>Remove logo</button>
+            <label class="field-label input-label" for="style-frame-text">CALL TO ACTION <span class="optional">(optional)</span></label>
+            <input id="style-frame-text" type="text" maxlength="32" placeholder="SCAN FOR MY PORTFOLIO">
+          </form>
+          <div class="preview-panel">
+            <div class="preview-top"><span>VERIFIED PREVIEW</span><span id="style-badge" class="style-badge">CHECKING…</span></div>
+            <div id="style-preview" class="preview" aria-live="polite"><p class="loading">Loading the tiny Rust engine…</p></div>
+            <ul id="style-notes" class="style-notes" aria-live="polite"></ul>
+            <div class="preview-bottom"><span id="style-summary">Ready when you are</span><button id="style-download" class="download-button" type="button" disabled>Download SVG <span aria-hidden="true">↓</span></button></div>
+          </div>
+        </div>
+        <details class="code-sample">
+          <summary>Do the same in your own code</summary>
+          <pre><code>import { loadQr } from '@journey-to-code/symbology';
+import { styledQr } from '@journey-to-code/symbology/style';
+
+const qr = await loadQr();
+const { svg, report } = styledQr(qr, 'https://example.com/jane-doe', {
+  preset: 'corporate',
+  logo: { svg: logoMarkup, size: 0.22 },
+  frame: { text: 'SCAN FOR MY PORTFOLIO' },
+});
+if (!report.ok) console.log(report.errors); // what to change, in plain words</code></pre>
+          <p>Prefer to describe it? <code>@journey-to-code/symbology/ai</code> lets a language model write the style, and the <code>symbology-mcp</code> server gives the same tools to Claude Desktop, Cursor, or Cline. <a href="https://github.com/journey-to-code-org/symbology#styled-codes-with-a-logo">Read the guide ↗</a></p>
+        </details>
+      </section>
+
       <section id="scan" class="tool-section scan-section">
         <div class="section-heading">
-          <div><p class="eyebrow">02 — SCANNER</p><h2>What’s behind the pattern?</h2></div>
+          <div><p class="eyebrow">03 — SCANNER</p><h2>What’s behind the pattern?</h2></div>
           <p>Scan a QR code or linear barcode from an image, or use your camera. Your image never leaves this page.</p>
         </div>
         <div class="tool-card scanner">
@@ -110,7 +212,7 @@
       <section class="formats-section">
         <p class="eyebrow">BUILT FOR THE EVERYDAY</p>
         <div class="formats-grid">
-          <article><span class="format-icon icon-qr" aria-hidden="true">▦</span><h3>QR codes</h3><p>Byte-mode QR, error correction level M, versions 1 to 10.</p></article>
+          <article><span class="format-icon icon-qr" aria-hidden="true">▦</span><h3>QR codes</h3><p>Byte-mode QR, versions 1 to 10, error correction L to H, with room for a verified logo.</p></article>
           <article><span class="format-icon icon-128" aria-hidden="true">128</span><h3>Code 128</h3><p>Compact, versatile encoding for printable ASCII.</p></article>
           <article><span class="format-icon icon-39" aria-hidden="true">39</span><h3>Code 39</h3><p>Reliable uppercase letters, digits, and a few symbols.</p></article>
           <article><span class="format-icon icon-ean" aria-hidden="true">EAN</span><h3>EAN-13</h3><p>Retail-ready 13-digit codes, with the check digit handled.</p></article>

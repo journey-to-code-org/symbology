@@ -4,6 +4,15 @@ Notable changes to Symbology are documented here.
 
 ## Unreleased
 
+### Added
+
+- `<symbology-code>` draws styled QR codes with a logo, configured with the
+  `preset`, `logo`, `logo-size`, `cta` and `qr-style` attributes. Visitors
+  can also pick a style and upload a logo in the widget (`controls="basic"`
+  hides those fields). Designs are verified before they are shown or
+  offered for download.
+- The demo site has a Business card section for designing styled codes.
+
 ## 0.3.0 - 2026-11-29
 
 ### Added

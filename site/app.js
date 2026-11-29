@@ -1,4 +1,5 @@
 import { loadQr } from './assets/qr.js';
+import { styledQr } from './assets/style.js';
 
 const $ = (selector) => document.querySelector(selector);
 const elements = {
@@ -199,6 +200,154 @@ function scanCamera() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Business card: styled codes with a logo, verified before they can be downloaded.
+// ---------------------------------------------------------------------------
+
+const styleInputs = {
+  form: $('#style-form'),
+  url: $('#style-url'),
+  preset: $('#style-preset'),
+  shape: $('#style-shape'),
+  eyeFrame: $('#style-eye-frame'),
+  eyeBall: $('#style-eye-ball'),
+  foreground: $('#style-foreground'),
+  eyeColour: $('#style-eye-colour'),
+  background: $('#style-background'),
+  logo: $('#style-logo'),
+  logoName: $('#style-logo-name'),
+  logoControls: $('#style-logo-controls'),
+  logoSize: $('#style-logo-size'),
+  logoSizeValue: $('#style-logo-size-value'),
+  logoShape: $('#style-logo-shape'),
+  logoClear: $('#style-logo-clear'),
+  frameText: $('#style-frame-text'),
+  badge: $('#style-badge'),
+  preview: $('#style-preview'),
+  notes: $('#style-notes'),
+  summary: $('#style-summary'),
+  download: $('#style-download'),
+};
+
+const MAX_LOGO_FILE = 150_000;
+const PRESET_COLOURS = {
+  classic: ['#000000', '#000000', '#ffffff'],
+  corporate: ['#0b2545', '#8d6a00', '#ffffff'],
+  'minimal-dots': ['#111111', '#111111', '#ffffff'],
+  liquid: ['#3a0ca3', '#7209b7', '#ffffff'],
+  bars: ['#1b4332', '#2d6a4f', '#f8fff4'],
+  'monochrome-print': ['#000000', '#000000', '#ffffff'],
+};
+let styleLogo = null;
+let styleSvg = '';
+let styleTimer;
+
+function readStyle() {
+  const style = {
+    preset: styleInputs.preset.value,
+    colors: { foreground: styleInputs.foreground.value, eyeBall: styleInputs.eyeColour.value, background: styleInputs.background.value },
+    title: `QR code for ${styleInputs.url.value}`,
+  };
+  if (styleInputs.shape.value) style.modules = { shape: styleInputs.shape.value };
+  const eyes = {};
+  if (styleInputs.eyeFrame.value) eyes.frame = styleInputs.eyeFrame.value;
+  if (styleInputs.eyeBall.value) eyes.ball = styleInputs.eyeBall.value;
+  if (Object.keys(eyes).length) style.eyes = eyes;
+  if (styleLogo) style.logo = { ...styleLogo, size: Number(styleInputs.logoSize.value) / 100, shape: styleInputs.logoShape.value };
+  const cta = styleInputs.frameText.value.trim();
+  if (cta) style.frame = { text: cta.toUpperCase(), color: styleInputs.foreground.value, textColor: styleInputs.background.value };
+  return style;
+}
+
+function note(text, isError) {
+  const item = document.createElement('li');
+  item.textContent = text;
+  if (isError) item.className = 'is-error';
+  return item;
+}
+
+function renderStyled() {
+  if (!api) return;
+  const { svg, report } = styledQr(api, styleInputs.url.value.trim(), readStyle());
+  styleSvg = svg ?? '';
+  styleInputs.notes.replaceChildren(...report.errors.map((text) => note(text, true)), ...report.warnings.map((text) => note(text, false)));
+  styleInputs.badge.classList.toggle('is-ok', report.ok);
+  styleInputs.badge.classList.toggle('is-bad', !report.ok);
+  if (report.ok) {
+    styleInputs.preview.innerHTML = svg;
+    styleInputs.badge.textContent = `✓ SCANS · SCORE ${report.score}`;
+    styleInputs.summary.textContent = `LEVEL ${report.level} · VERSION ${report.version} · PRINT ≥ ${report.print.minWidthMm} MM`;
+  } else {
+    styleInputs.preview.replaceChildren();
+    styleInputs.badge.textContent = '✕ WILL NOT SCAN';
+    styleInputs.summary.textContent = 'Fix the notes above to download';
+  }
+  styleInputs.download.disabled = !report.ok;
+}
+
+function scheduleStyled() {
+  clearTimeout(styleTimer);
+  styleInputs.badge.classList.remove('is-ok', 'is-bad');
+  styleInputs.badge.textContent = 'CHECKING…';
+  styleTimer = setTimeout(renderStyled, 150);
+}
+
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+async function loadLogo(file) {
+  if (!file) return;
+  if (file.size > MAX_LOGO_FILE) {
+    styleInputs.logoName.textContent = `Logo is over ${MAX_LOGO_FILE / 1000} kB; export a smaller one`;
+    return;
+  }
+  styleLogo = file.type === 'image/svg+xml' ? { svg: await file.text() } : { href: await readAsDataUrl(file) };
+  styleInputs.logoName.textContent = file.name;
+  styleInputs.logoControls.hidden = false;
+  styleInputs.logoClear.hidden = false;
+  scheduleStyled();
+}
+
+function clearLogo() {
+  styleLogo = null;
+  styleInputs.logo.value = '';
+  styleInputs.logoName.textContent = 'Add a logo (SVG, PNG, JPEG)';
+  styleInputs.logoControls.hidden = true;
+  styleInputs.logoClear.hidden = true;
+  scheduleStyled();
+}
+
+function downloadStyled() {
+  if (!styleSvg) return;
+  const url = URL.createObjectURL(new Blob([styleSvg], { type: 'image/svg+xml;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'symbology-business-card.svg';
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+styleInputs.form.addEventListener('input', (event) => {
+  if (event.target === styleInputs.logo) return;
+  if (event.target === styleInputs.logoSize) styleInputs.logoSizeValue.textContent = `${styleInputs.logoSize.value}%`;
+  if (event.target === styleInputs.preset) {
+    [styleInputs.foreground.value, styleInputs.eyeColour.value, styleInputs.background.value] = PRESET_COLOURS[styleInputs.preset.value];
+  }
+  scheduleStyled();
+});
+styleInputs.form.addEventListener('submit', (event) => event.preventDefault());
+styleInputs.logo.addEventListener('change', (event) => loadLogo(event.target.files[0]).catch((error) => {
+  styleInputs.logoName.textContent = `Could not read that file: ${error.message}`;
+}));
+styleInputs.logoClear.addEventListener('click', clearLogo);
+styleInputs.download.addEventListener('click', downloadStyled);
+
 async function initialize() {
   try {
     const wasmUrl = new URL('./assets/symbology.wasm', import.meta.url);
@@ -207,6 +356,7 @@ async function initialize() {
     elements.previewSize.textContent = 'Ready when you are';
     elements.generate.disabled = false;
     makeCode();
+    renderStyled();
   } catch (error) {
     elements.preview.textContent = 'The demo engine could not load. Refresh the page or check the project build.';
     elements.previewSize.textContent = 'Engine unavailable';

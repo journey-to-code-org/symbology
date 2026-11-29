@@ -1,5 +1,14 @@
+<!--
+  Generate a QR code or linear barcode and download it as SVG. For QR codes, `preset`, `logo`,
+  `logo-size`, `cta` and `qr-style` make a styled code (see style.js); every styled design is
+  decoded back before it is shown, and an unscannable one shows why instead of a picture.
+  `logo` is an image URL or data URI (SVG, PNG, JPEG or WebP); it is fetched and embedded.
+  `qr-style` is a JSON style object, merged over the preset. Visitors can also pick a style and
+  upload a logo in the widget, unless `controls="basic"` hides those fields.
+-->
 <script>
   import { loadQr } from '../qr.js'
+  import { styledQr, PRESETS } from '../style.js'
 
   let api
   let svgWidth = 0
@@ -9,10 +18,22 @@
   let svgMarkup = ''
   let error = ''
   let loading = true
+  let art = null
+  let styled = false
+  let verdict = ''
+  let notes = ''
+  let chosenPreset = ''
+  let uploadedLogo = null
+  let fetchedLogo = null
+  let logoNote = ''
+  const presetNames = Object.keys(PRESETS)
+  const MAX_LOGO_BYTES = 150000
 
   async function initialize() {
     try {
       api = await loadQr()
+      chosenPreset = preset
+      await fetchLogo()
       loading = false
       generate()
     } catch (cause) {
@@ -21,8 +42,90 @@
     }
   }
 
+  function readAsDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = () => reject(reader.error)
+      reader.readAsDataURL(blob)
+    })
+  }
+
+  async function logoFrom(blob) {
+    if (blob.size > MAX_LOGO_BYTES) throw new Error(`the logo is over ${MAX_LOGO_BYTES / 1000} kB`)
+    if (blob.type === 'image/svg+xml') return { svg: await blob.text() }
+    return { href: await readAsDataUrl(blob) }
+  }
+
+  async function fetchLogo() {
+    fetchedLogo = null
+    logoNote = ''
+    if (!logo) return
+    try {
+      if (logo.startsWith('data:image/svg+xml;utf8,')) {
+        fetchedLogo = { svg: decodeURIComponent(logo.slice(logo.indexOf(',') + 1)) }
+      } else if (logo.startsWith('data:')) {
+        fetchedLogo = { href: logo }
+      } else {
+        const response = await fetch(new URL(logo, document.baseURI))
+        if (!response.ok) throw new Error(`${response.status} ${response.statusText}`.trim())
+        fetchedLogo = await logoFrom(await response.blob())
+      }
+    } catch (cause) {
+      logoNote = `Logo not loaded: ${cause instanceof Error ? cause.message : String(cause)}`
+    }
+  }
+
+  function wantsStyle() {
+    return Boolean(chosenPreset || uploadedLogo || fetchedLogo || cta || Object.keys(qrStyle ?? {}).length)
+  }
+
+  function currentStyle() {
+    const base = qrStyle && typeof qrStyle === 'object' ? qrStyle : {}
+    const style = { ...base, title: base.title ?? `QR code for ${value}` }
+    if (chosenPreset) style.preset = chosenPreset
+    const image = uploadedLogo ?? fetchedLogo
+    if (image) {
+      const size = Number(logoSize)
+      style.logo = { ...(base.logo ?? {}), ...image, ...(size > 0 ? { size } : {}) }
+    }
+    if (cta) style.frame = { ...(base.frame ?? {}), text: cta }
+    return style
+  }
+
+  function paint(markup) {
+    if (art) art.innerHTML = markup
+  }
+
+  function generateStyled() {
+    const { svg, report } = styledQr(api, value, currentStyle())
+    styled = true
+    path = ''
+    const lines = [...report.errors, ...report.warnings]
+    if (logoNote) lines.unshift(logoNote)
+    notes = lines.join('\n')
+    if (report.ok) {
+      svgMarkup = svg
+      verdict = `Scans · level ${report.level}, version ${report.version} · print at least ${report.print.minWidthMm} mm wide`
+      error = ''
+    } else {
+      svgMarkup = ''
+      verdict = ''
+      error = 'This design would not scan reliably.'
+    }
+    paint(svgMarkup)
+  }
+
   function generate() {
     if (!api) return
+    if (format === 'qr' && wantsStyle()) {
+      generateStyled()
+      return
+    }
+    styled = false
+    verdict = ''
+    notes = logoNote
+    paint('')
     try {
       const code = format === 'qr' ? api.encode(value) : api.encodeBarcode(format, value)
       const modules = code.modules
@@ -70,7 +173,7 @@
     const url = URL.createObjectURL(new Blob([svgMarkup], { type: 'image/svg+xml' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = `symbology-${format}.svg`
+    link.download = styled ? 'symbology-qr-styled.svg' : `symbology-${format}.svg`
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 0)
   }
@@ -84,6 +187,29 @@
     value = event.currentTarget.value
   }
 
+  function setPreset(event) {
+    chosenPreset = event.currentTarget.value
+    generate()
+  }
+
+  async function uploadLogo(event) {
+    const file = event.currentTarget.files?.[0]
+    if (!file) return
+    try {
+      uploadedLogo = await logoFrom(file)
+      logoNote = ''
+    } catch (cause) {
+      uploadedLogo = null
+      logoNote = `Logo not used: ${cause instanceof Error ? cause.message : String(cause)}`
+    }
+    generate()
+  }
+
+  function clearLogo() {
+    uploadedLogo = null
+    generate()
+  }
+
   initialize()
 </script>
 <style>
@@ -95,10 +221,26 @@
   textarea { min-height: 76px; resize: vertical; }
   button { padding: 10px 14px; border: 0; border-radius: 4px; background: #c9ef5b; color: #17241f; cursor: pointer; font-weight: 700; }
   svg { display: block; width: min(100%, 24rem); max-height: 24rem; margin-top: 18px; background: white; }
+  .art svg { background: transparent; }
+  [hidden] { display: none !important; }
   a { display: inline-block; margin-top: 12px; color: #314c15; }
   p { color: #59645d; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  input[type="file"] { font: inherit; font-size: 12px; font-weight: 400; }
+  .text-button { justify-self: start; padding: 0; background: none; color: #59645d; font-size: 12px; font-weight: 400; text-decoration: underline; }
+  .verdict { color: #3b5a10; font-weight: 600; }
+  .notes { margin: 6px 0 0; color: #8a3a2c; font-size: 12px; white-space: pre-line; }
 </style>
-<symbology-code format="qr" value="https://example.com">
+<symbology-code
+  format="qr"
+  value="https://example.com"
+  preset=""
+  logo=""
+  logo-size=""
+  cta=""
+  qr-style={{}}
+  controls="full"
+>
   <form onsubmit={(event) => { event.preventDefault(); generate() }}>
     <label>Format
       <select value={format} onchange={setFormat}>
@@ -111,9 +253,35 @@
     <label>Content
       <textarea value={value} oninput={setValue}></textarea>
     </label>
+    <div class="row" zb-if={format === 'qr' && controls !== 'basic'}>
+      <label>Style
+        <select value={chosenPreset} onchange={setPreset}>
+          <option value="">Plain</option>
+          <zb-each items={presetNames} as="name" key={name}>
+            <option value={name}>{name}</option>
+          </zb-each>
+        </select>
+      </label>
+      <label>Logo
+        <input
+          type="file"
+          accept="image/svg+xml,image/png,image/jpeg,image/webp"
+          onchange={uploadLogo}
+        >
+      </label>
+    </div>
+    <button type="button" class="text-button" zb-if={uploadedLogo} onclick={clearLogo}>Remove uploaded logo</button>
     <button type="submit">Generate code</button>
   </form>
-  <p role="status">{loading ? 'Loading the Symbology engine…' : error || 'Ready'}</p>
+  <p role="status">{loading ? 'Loading the Symbology engine…' : error || (styled ? '' : 'Ready')}<span class="verdict" zb-if={verdict}>{verdict}</span></p>
+  <p class="notes" zb-if={notes}>{notes}</p>
+  <div
+    class="art"
+    role="img"
+    aria-label={`QR code for ${value}`}
+    ref={art}
+    hidden={!styled || !svgMarkup}
+  ></div>
   <svg
     xmlns="http://www.w3.org/2000/svg"
     viewBox={viewBox}
@@ -125,5 +293,5 @@
     <rect width={svgWidth} height={svgHeight} fill="#fff"></rect>
     <path d={path} fill="#000"></path>
   </svg>
-  <a href="#" onclick={download} hidden={!path}>Download SVG</a>
+  <a href="#" onclick={download} hidden={!svgMarkup}>Download SVG</a>
 </symbology-code>

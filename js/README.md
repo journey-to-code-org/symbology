@@ -63,6 +63,30 @@ download. `format` accepts `qr`, `code128`, `code39`, or `ean13`; `value`
 sets the initial content. It is authored in Zubra and distributed as a
 standalone custom element, so applications do not need Zubra or its runtime.
 
+For QR codes it can also draw a styled code with a logo. Like `styledQr()`,
+it shows a design only after decoding it back; otherwise it explains what
+to change:
+
+```html
+<symbology-code
+  value="https://example.com/jane-doe"
+  preset="corporate"
+  logo="/images/logo.svg"
+  logo-size="0.22"
+  cta="SCAN FOR MY PORTFOLIO"
+  qr-style='{"colors": {"foreground": "#0b2545", "background": "#ffffff"}}'
+></symbology-code>
+```
+
+| Attribute | |
+| --- | --- |
+| `preset` | `classic`, `corporate`, `minimal-dots`, `liquid`, `bars`, or `monochrome-print` |
+| `logo` | An image URL (fetched and embedded) or data URI: SVG, PNG, JPEG, or WebP, up to 150 kB |
+| `logo-size` | Logo width as a fraction of the code, 0.05 to 0.4 (default 0.22) |
+| `cta` | Call-to-action text under the code, up to 32 characters |
+| `qr-style` | A JSON style object merged over the preset (the `qrStyle` property takes an object) |
+| `controls` | `full` (default) also lets visitors pick a style and upload a logo; `basic` hides those fields |
+
 ## Build from source
 
 Packing the package runs its build automatically. Building requires Rust with
