@@ -4,6 +4,8 @@ Notable changes to Symbology are documented here.
 
 ## Unreleased
 
+## 0.3.0 - 2026-11-29
+
 ### Added
 
 - Error-correction levels L, Q and H alongside M (`ec.rs`). The decoder now
