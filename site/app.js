@@ -1,6 +1,8 @@
 // The ?v= placeholder becomes the commit on deploy (pages.yml), so these always match the page.
 import { loadQr } from './assets/qr.js?v=__BUILD__';
 import { styledQr } from './assets/style.js?v=__BUILD__';
+import { compressImage, formatBytes } from './compress.js?v=__BUILD__';
+import { heroQr, heroBarcode, makeEgg, renderGallery, EGGS, pickEgg } from './art.js?v=__BUILD__';
 
 const $ = (selector) => document.querySelector(selector);
 const elements = {
@@ -304,12 +306,18 @@ function readAsDataUrl(file) {
 
 async function loadLogo(file) {
   if (!file) return;
-  if (file.size > MAX_LOGO_FILE) {
-    styleInputs.logoName.textContent = `Logo is over ${MAX_LOGO_FILE / 1000} kB; export a smaller one`;
+  if (file.type === 'image/svg+xml' && file.size > MAX_LOGO_FILE) {
+    styleInputs.logoName.textContent = `That SVG is over ${MAX_LOGO_FILE / 1000} kB. Export it smaller, or use a PNG and we'll compress it.`;
     return;
   }
-  styleLogo = file.type === 'image/svg+xml' ? { svg: await file.text() } : { href: await readAsDataUrl(file) };
-  styleInputs.logoName.textContent = file.name;
+  styleInputs.logoName.textContent = `Preparing ${file.name}…`;
+  const squeezed = await compressImage(file, { limit: MAX_LOGO_FILE });
+  styleLogo = squeezed.type === 'image/svg+xml'
+    ? { svg: await squeezed.blob.text() }
+    : { href: await readAsDataUrl(squeezed.blob) };
+  styleInputs.logoName.textContent = squeezed.steps.length === 0
+    ? file.name
+    : `${file.name} → ${formatBytes(squeezed.bytes)} (was ${formatBytes(squeezed.originalBytes)})${squeezed.fits ? '' : ' — still over the limit'}`;
   styleInputs.logoControls.hidden = false;
   styleInputs.logoClear.hidden = false;
   scheduleStyled();
@@ -349,10 +357,67 @@ styleInputs.logo.addEventListener('change', (event) => loadLogo(event.target.fil
 styleInputs.logoClear.addEventListener('click', clearLogo);
 styleInputs.download.addEventListener('click', downloadStyled);
 
+// ---------------------------------------------------------------------------
+// Theme: dark mode follows the system until the visitor picks one, then remembers it.
+// ---------------------------------------------------------------------------
+
+const themeToggle = $('#theme-toggle');
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+
+function currentTheme() {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+function setTheme(theme, remember) {
+  document.documentElement.dataset.theme = theme;
+  themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+  themeToggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+  if (remember) localStorage.setItem('symbology-theme', theme);
+}
+
+themeToggle.addEventListener('click', () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark', true));
+systemDark.addEventListener('change', (event) => {
+  if (!localStorage.getItem('symbology-theme')) setTheme(event.matches ? 'dark' : 'light', false);
+});
+setTheme(currentTheme(), false);
+
+// ---------------------------------------------------------------------------
+// Hero art and easter eggs: real codes from the generator, checked before they are shown.
+// ---------------------------------------------------------------------------
+
+let eggShown;
+const eggElements = { art: $('#egg-art'), name: $('#egg-name'), note: $('#egg-note'), next: $('#egg-next'), gallery: $('#egg-gallery') };
+
+function showEgg(index) {
+  const egg = EGGS[index];
+  try {
+    const { svg } = makeEgg(api, egg);
+    eggElements.art.innerHTML = svg;
+    eggElements.art.setAttribute('aria-label', egg.name);
+    eggElements.name.textContent = egg.name;
+    eggElements.note.textContent = egg.note;
+    eggShown = egg;
+    eggElements.next.disabled = false;
+  } catch (error) {
+    eggElements.name.textContent = 'That egg could not be drawn';
+    eggElements.note.textContent = error.message;
+  }
+}
+
+function nextEgg() {
+  const next = pickEgg(eggShown);
+  showEgg(EGGS.indexOf(next));
+}
+
 async function initialize() {
   try {
     const wasmUrl = new URL('./assets/symbology.wasm?v=__BUILD__', import.meta.url);
     api = await loadQr(wasmUrl);
+    heroQr(api, $('#hero-qr'));
+    heroBarcode(api, $('#hero-bar'));
+    showEgg(Math.floor(Math.random() * EGGS.length));
+    renderGallery(api, eggElements.gallery, showEgg);
+    eggElements.next.addEventListener('click', nextEgg);
     elements.preview.replaceChildren();
     elements.previewSize.textContent = 'Ready when you are';
     elements.generate.disabled = false;

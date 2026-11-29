@@ -6,6 +6,14 @@
     <meta name="theme-color" content="#f5f4ee">
     <meta name="description" content="Generate and scan QR codes and linear barcodes in your browser, powered by dependency-free Rust and WebAssembly.">
     <title>Symbology — Make a mark. Read a mark.</title>
+    <script>
+      // Dark mode: the saved choice wins, otherwise the system setting. Runs before first paint.
+      (() => {
+        const saved = localStorage.getItem('symbology-theme');
+        const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'%3E%3Cpath d='M0 0h1v1H0zM1 1h1v1H1z' fill='%2317241f'/%3E%3Cpath d='M1 0h1v1H1z' fill='%238db323'/%3E%3C/svg%3E">
     <!-- The ?v= placeholder becomes the commit on deploy (pages.yml), so a new page never runs old cached scripts. -->
     <link rel="stylesheet" href="./styles.css?v=__BUILD__">
@@ -21,6 +29,8 @@
         <a href="#make">Make</a>
         <a href="#style">Style</a>
         <a href="#scan">Scan</a>
+        <a href="#eggs">Eggs</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="Switch to dark mode"><span aria-hidden="true">◐</span></button>
         <a class="source-link" href="https://github.com/journey-to-code-org/symbology">Source <span aria-hidden="true">↗</span></a>
       </nav>
     </header>
@@ -37,9 +47,9 @@
           </div>
           <div class="hero-proof"><span>QR</span><span>LOGO QR</span><span>CODE 128</span><span>CODE 39</span><span>EAN-13</span><span>100% local</span></div>
         </div>
-        <div class="hero-art" aria-hidden="true">
-          <div class="art-card art-qr"><span class="art-caption">01 / MATRIX</span><div class="qr-art"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-          <div class="art-card art-bar"><span class="art-caption">02 / LINEAR</span><div class="bar-art"></div><span class="bar-label">A little signal, anywhere.</span></div>
+        <div class="hero-art">
+          <div class="art-card art-qr"><span class="art-caption">01 / MATRIX</span><div id="hero-qr" class="generated" role="img" aria-label="A QR code, generated in your browser"></div></div>
+          <div class="art-card art-bar"><span class="art-caption">02 / LINEAR</span><div id="hero-bar" class="generated bar-generated" role="img" aria-label="A Code 128 barcode, generated in your browser"></div><span class="bar-label">A little signal, anywhere.</span></div>
           <span class="art-star">✳</span>
           <span class="art-note">NO CLOUD<br>REQUIRED</span>
         </div>
@@ -141,6 +151,7 @@
               <label class="field-label">PAPER <input id="style-background" type="color" value="#ffffff"></label>
             </div>
             <label class="upload-button style-upload" for="style-logo"><span aria-hidden="true">↑</span> <span id="style-logo-name">Add a logo (SVG, PNG, JPEG)</span></label>
+            <p class="field-hint">Large photos are compressed for you. We shrink a PNG, JPEG or WebP until it fits 150 kB, and tell you what changed.</p>
             <input id="style-logo" class="visually-hidden" type="file" accept="image/svg+xml,image/png,image/jpeg,image/webp">
             <div id="style-logo-controls" class="field-row" hidden>
               <label class="field-label">LOGO SIZE <span id="style-logo-size-value">22%</span>
@@ -208,6 +219,24 @@ if (!report.ok) console.log(report.errors); // what to change, in plain words</c
               <button id="copy-result" class="copy-button" type="button">Copy result <span aria-hidden="true">□</span></button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section id="eggs" class="tool-section eggs-section">
+        <div class="section-heading">
+          <div><p class="eyebrow">04 — EASTER EGGS</p><h2>Five codes, five moods.</h2></div>
+          <p>Each one is a real styled code, made and verified in your browser. Scan one to see where it goes, or try the next.</p>
+        </div>
+        <div class="egg-stage">
+          <figure class="egg-card">
+            <div id="egg-art" class="egg-art" role="img" aria-label="A styled QR easter-egg code"></div>
+            <figcaption>
+              <strong id="egg-name">Loading an egg…</strong>
+              <span id="egg-note"></span>
+              <button id="egg-next" class="button button-green" type="button" disabled>Another one <span aria-hidden="true">↻</span></button>
+            </figcaption>
+          </figure>
+          <div class="egg-gallery" id="egg-gallery" aria-label="All easter-egg codes"></div>
         </div>
       </section>
 

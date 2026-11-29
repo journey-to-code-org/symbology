@@ -25,6 +25,7 @@ before(async () => {
     if (path === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(siteFile('index.html'));
     if (path === '/app.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(siteFile('app.js'));
     if (path === '/styles.css') return res.writeHead(200, { 'content-type': 'text/css' }).end(siteFile('styles.css'));
+    if (['/compress.js', '/art.js', '/eggs.js'].includes(path)) return res.writeHead(200, { 'content-type': 'text/javascript' }).end(siteFile(path.slice(1)));
     if (path === '/dist/symbology-code.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(zubraElement);
     if (path === '/assets/qr.js' || path === '/qr.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(loader);
     if (path === '/assets/style.js' || path === '/style.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(styleModule);
@@ -239,6 +240,70 @@ const decodeInPage = (page, markup) => page.evaluate(async (svg) => {
   const { loadQr } = await import('/qr.js');
   return (await loadQr()).decodeText({ width, height, luma });
 }, markup);
+
+test('the demo compresses an oversized photo under the limit instead of refusing it', { skip: !chrome && 'no Chrome' }, async () => {
+  const page = await browser.newPage();
+  await page.goto(`${base}/symbology/`);
+  await page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-ok'));
+  // Random pixels don't compress, so this is the worst case: an ~8 MB PNG to bring under 150 kB.
+  // It is generated in the page, not stored in the repository.
+  const noise = await page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 1600 });
+    const context = canvas.getContext('2d');
+    const pixels = context.createImageData(1600, 1600);
+    let seed = 7;
+    for (let i = 0; i < pixels.data.length; i++) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      pixels.data[i] = i % 4 === 3 ? 255 : seed >>> 24;
+    }
+    context.putImageData(pixels, 0, 0);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  });
+  assert.ok(noise.length > 1_000_000, 'the fixture is far over the 150 kB limit');
+  await page.locator('#style-logo').setInputFiles({ name: 'big-photo.png', mimeType: 'image/png', buffer: Buffer.from(noise) });
+  await page.waitForFunction(() => /→ .* \(was /.test(document.querySelector('#style-logo-name')?.textContent ?? ''), null, { timeout: 60000 });
+  const label = await page.locator('#style-logo-name').textContent();
+  assert.doesNotMatch(label, /still over the limit/, label);
+  const kb = Number(/→ ([\d.]+) kB/.exec(label)?.[1]);
+  assert.ok(kb > 0 && kb <= 150, label);
+  // The preview re-renders a moment after the label changes, so wait for the new logo to appear.
+  await page.locator('#style-preview svg image').waitFor({ timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-ok'));
+  assert.match(await page.locator('#style-badge').textContent(), /SCANS/);
+  assert.equal(await page.locator('#style-download').isEnabled(), true);
+});
+
+test('the demo has dark mode that follows the system, can be overridden, and remembers the choice', { skip: !chrome && 'no Chrome' }, async () => {
+  const context = await browser.newContext({ colorScheme: 'dark' });
+  const page = await context.newPage();
+  await page.goto(`${base}/symbology/`);
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(15, 23, 20)');
+  await page.locator('#theme-toggle').click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+  await page.reload();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light', 'the choice is remembered');
+  await context.close();
+});
+
+test('the hero and easter eggs are generated codes, and each egg verifies', { skip: !chrome && 'no Chrome' }, async () => {
+  const page = await browser.newPage();
+  await page.goto(`${base}/symbology/`);
+  await page.locator('#hero-qr svg').waitFor();
+  await page.locator('#hero-bar svg').waitFor();
+  assert.match(await page.locator('#hero-qr').innerHTML(), /<svg[^>]*viewBox/);
+  assert.match(await page.locator('#hero-bar').innerHTML(), /<svg[^>]*viewBox/);
+  await page.locator('#egg-art svg').waitFor();
+  const first = await page.locator('#egg-name').textContent();
+  const thumbs = await page.locator('.egg-thumb:not([disabled]) svg').count();
+  assert.equal(thumbs, 5, 'every egg draws a verified thumbnail');
+  await page.locator('#egg-gallery button').nth(2).click();
+  assert.equal(await page.locator('#egg-name').textContent(), 'Blueprint');
+  await page.locator('#egg-next').click();
+  assert.notEqual(await page.locator('#egg-name').textContent(), 'Blueprint', 'Another one never repeats the last egg');
+  assert.ok(first.length > 0);
+});
 
 test('Zubra element draws a styled code from attributes: preset, fetched logo, call to action', { skip: !chrome && 'no Chrome' }, async () => {
   const page = await browser.newPage();
