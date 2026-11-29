@@ -177,6 +177,50 @@ test('static demo generates codes and scans an uploaded image', { skip: !chrome 
   assert.equal(await page.locator('#result-data').textContent(), 'symbology demo scan');
 });
 
+test('static demo designs a business-card code with a logo, and refuses an unscannable one', { skip: !chrome && 'no Chrome' }, async () => {
+  const page = await browser.newPage();
+  await page.goto(`${base}/symbology/`);
+  await page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-ok'));
+  await page.locator('#style-url').fill('https://nu-finish.com?ref=businesscard');
+  await page.locator('#style-preset').selectOption('liquid');
+  await page.locator('#style-logo').setInputFiles({
+    name: 'logo.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#5df12d"/></svg>'),
+  });
+  await page.locator('#style-frame-text').fill('Scan me');
+  await page.waitForFunction(() => document.querySelector('#style-logo-name')?.textContent === 'logo.svg');
+  await page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-ok') && document.querySelector('#style-preview svg image'));
+  assert.match(await page.locator('#style-summary').textContent(), /LEVEL H/);
+  assert.equal(await page.locator('#style-download').isEnabled(), true);
+
+  const decoded = await page.evaluate(async () => {
+    const markup = document.querySelector('#style-preview').innerHTML;
+    const image = new Image();
+    image.src = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
+    await image.decode();
+    const width = 480;
+    const height = Math.round((width * image.naturalHeight) / image.naturalWidth);
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0, width, height);
+    const { data } = context.getImageData(0, 0, width, height);
+    const luma = new Uint8Array(width * height);
+    for (let i = 0; i < luma.length; i++) luma[i] = (data[i * 4] * 299 + data[i * 4 + 1] * 587 + data[i * 4 + 2] * 114) / 1000;
+    const { loadQr } = await import('/assets/qr.js');
+    return (await loadQr(await fetch('/assets/symbology.wasm'))).decodeText({ width, height, luma });
+  });
+  assert.equal(decoded, 'https://nu-finish.com?ref=businesscard');
+
+  await page.locator('#style-foreground').evaluate((input) => {
+    input.value = '#eeeeee';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-bad'));
+  assert.equal(await page.locator('#style-download').isEnabled(), false);
+  assert.match(await page.locator('#style-notes').textContent(), /contrast/);
+});
+
 test('Zubra element loads the packaged WASM and generates a QR code', { skip: !chrome && 'no Chrome' }, async () => {
   const page = await browser.newPage();
   await page.goto(base);

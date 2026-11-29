@@ -123,6 +123,32 @@ h2 { margin-bottom: 0; font: 600 clamp(27px, 3.4vw, 40px)/1.1 var(--display); le
 .result-label { color: #76921e; }
 .scan-result p { margin: 12px 0; overflow-wrap: anywhere; color: var(--ink); font: 13px/1.6 var(--mono); white-space: pre-wrap; }
 .copy-button { background: #f6f6f0; }
+.styler .tool-controls input[type="url"], .styler .tool-controls input[type="text"] { width: 100%; margin-top: 10px; padding: 12px; border: 1px solid #dedfd6; border-radius: 4px; color: var(--ink); background: #fafaf6; font-size: 13px; }
+.styler .tool-controls select { margin: 8px 0 0; padding: 10px; font-size: 12px; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 15px; }
+.field-row[hidden] { display: none; }
+.field-row > .field-label { display: block; }
+.colour-row { grid-template-columns: repeat(3, 1fr); }
+.colour-row input[type="color"] { display: block; width: 100%; height: 36px; margin-top: 8px; padding: 2px; border: 1px solid #dedfd6; border-radius: 4px; background: #fafaf6; cursor: pointer; }
+.field-row input[type="range"] { display: block; width: 100%; margin-top: 14px; accent-color: #6c8c20; }
+.style-upload { margin-bottom: 12px; }
+.text-button { margin: -4px 0 12px; padding: 0; border: 0; color: #6b7a6d; background: none; cursor: pointer; font-size: 10px; text-decoration: underline; }
+.text-button[hidden] { display: none; }
+.optional { color: #a0a79f; letter-spacing: 0; }
+.input-label { display: block; margin-top: 4px; }
+.style-badge { padding: 3px 7px; border-radius: 3px; background: #e6e8df; }
+.style-badge.is-ok { color: #3b5a10 !important; background: #e1efc0; }
+.style-badge.is-bad { color: #9b3527 !important; background: #f7dfd9; }
+.styler .preview svg { max-height: 300px; background: transparent; }
+.style-notes { margin: 0 0 10px; padding: 0 0 0 16px; color: #6e786f; font-size: 10px; line-height: 1.5; }
+.style-notes li.is-error { color: #b34132; }
+.style-notes:empty { display: none; }
+.code-sample { margin-top: 14px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 7px; background: #fffefa; font-size: 12px; }
+.code-sample summary { cursor: pointer; font-weight: 700; }
+.code-sample pre { margin: 14px 0; padding: 14px; overflow-x: auto; border-radius: 5px; color: #e9f2d8; background: var(--ink); font: 11px/1.6 var(--mono); }
+.code-sample p { margin: 0; color: var(--muted); line-height: 1.6; }
+.code-sample p code { font: 11px var(--mono); color: var(--ink); }
+.code-sample a { font-weight: 700; color: #4f6f12; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 
 .formats-section { padding: 87px 10% 98px; }
