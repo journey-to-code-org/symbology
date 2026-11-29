@@ -12,6 +12,7 @@ import { wasmPath, fixtures } from './load.js';
 const chrome = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((path) => path && existsSync(path));
 const loader = readFileSync(fileURLToPath(new URL('../qr.js', import.meta.url)));
 const styleModule = readFileSync(fileURLToPath(new URL('../style.js', import.meta.url)));
+const LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#0b0b0b"/><circle cx="5" cy="5" r="3" fill="#5df12d"/></svg>';
 const wasm = readFileSync(wasmPath);
 const siteFile = (name) => readFileSync(fileURLToPath(new URL(`../../site/${name}`, import.meta.url)));
 const zubraElement = readFileSync(fileURLToPath(new URL('../dist/symbology-code.js', import.meta.url)));
@@ -27,6 +28,7 @@ before(async () => {
     if (path === '/dist/symbology-code.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(zubraElement);
     if (path === '/assets/qr.js' || path === '/qr.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(loader);
     if (path === '/assets/style.js' || path === '/style.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(styleModule);
+    if (path === '/logo.svg') return res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(LOGO_SVG);
     if (path === '/assets/symbology.wasm' || path === '/symbology.wasm') return res.writeHead(200, { 'content-type': 'application/wasm' }).end(wasm);
     res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>qr</title>');
   });
@@ -221,6 +223,73 @@ test('static demo designs a business-card code with a logo, and refuses an unsca
   assert.match(await page.locator('#style-notes').textContent(), /contrast/);
 });
 
+/** Paint `markup` in the page at 480 px wide and decode it with the packaged loader. */
+const decodeInPage = (page, markup) => page.evaluate(async (svg) => {
+  const image = new Image();
+  image.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  await image.decode();
+  const width = 480;
+  const height = Math.round((width * image.naturalHeight) / image.naturalWidth);
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  const context = canvas.getContext('2d');
+  context.drawImage(image, 0, 0, width, height);
+  const { data } = context.getImageData(0, 0, width, height);
+  const luma = new Uint8Array(width * height);
+  for (let i = 0; i < luma.length; i++) luma[i] = (data[i * 4] * 299 + data[i * 4 + 1] * 587 + data[i * 4 + 2] * 114) / 1000;
+  const { loadQr } = await import('/qr.js');
+  return (await loadQr()).decodeText({ width, height, luma });
+}, markup);
+
+test('Zubra element draws a styled code from attributes: preset, fetched logo, call to action', { skip: !chrome && 'no Chrome' }, async () => {
+  const page = await browser.newPage();
+  await page.goto(base);
+  await page.evaluate(async () => {
+    await import('/dist/symbology-code.js');
+    document.body.innerHTML = `<symbology-code value="https://nu-finish.com?ref=businesscard" preset="liquid"
+      logo="/logo.svg" logo-size="0.24" cta="SCAN ME"
+      qr-style='{"colors":{"foreground":"#0b0b0b","eyeBall":"#238010","background":"#f6ffef"}}'></symbology-code>`;
+  });
+  const element = page.locator('symbology-code');
+  await element.locator('.art:not([hidden]) svg').waitFor();
+  assert.match(await element.locator('.verdict').textContent(), /Scans · level H/);
+  const markup = await element.locator('.art').innerHTML();
+  assert.match(markup, /<image href="data:image\/svg\+xml;base64,/);
+  assert.match(markup, /SCAN ME/);
+  assert.equal(await decodeInPage(page, markup), 'https://nu-finish.com?ref=businesscard');
+  const [download] = await Promise.all([page.waitForEvent('download'), element.getByRole('link', { name: 'Download SVG' }).click()]);
+  assert.equal(download.suggestedFilename(), 'symbology-qr-styled.svg');
+});
+
+test('Zubra element lets a visitor pick a style and upload a logo, and refuses what will not scan', { skip: !chrome && 'no Chrome' }, async () => {
+  const page = await browser.newPage();
+  await page.goto(base);
+  await page.evaluate(async () => {
+    await import('/dist/symbology-code.js');
+    document.body.innerHTML = '<symbology-code value="https://journey-to-code.org/cards/jane"></symbology-code>';
+  });
+  const element = page.locator('symbology-code');
+  await element.locator('svg:not([hidden])').first().waitFor();
+  assert.equal(await element.locator('.art').isHidden(), true, 'plain until a style is chosen');
+
+  await element.getByLabel('Style').selectOption('corporate');
+  await element.getByLabel('Logo').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(LOGO_SVG) });
+  await element.locator('.art:not([hidden]) svg image').waitFor();
+  assert.equal(await decodeInPage(page, await element.locator('.art').innerHTML()), 'https://journey-to-code.org/cards/jane');
+  await element.getByRole('button', { name: 'Remove uploaded logo' }).click();
+  await page.waitForFunction(() => !document.querySelector('symbology-code .art svg image'));
+
+  await element.evaluate((node) => { node.qrStyle = { colors: { foreground: '#eeeeee' } }; });
+  await element.getByRole('button', { name: 'Generate code' }).click();
+  await element.locator('.notes').waitFor();
+  assert.match(await element.locator('.notes').textContent(), /contrast/);
+  assert.match(await element.getByRole('status').textContent(), /would not scan/);
+  assert.equal(await element.locator('.art').isHidden(), true);
+  assert.equal(await element.locator('a', { hasText: 'Download SVG' }).getAttribute('hidden'), '');
+
+  await element.evaluate((node) => { node.setAttribute('controls', 'basic'); });
+  await page.waitForFunction(() => !document.querySelector('symbology-code input[type=file]'));
+});
+
 test('Zubra element loads the packaged WASM and generates a QR code', { skip: !chrome && 'no Chrome' }, async () => {
   const page = await browser.newPage();
   await page.goto(base);
@@ -232,7 +301,7 @@ test('Zubra element loads the packaged WASM and generates a QR code', { skip: !c
   });
   const element = page.locator('symbology-code');
   await element.locator('svg:not([hidden])').waitFor();
-  assert.equal(await element.locator('select').inputValue(), 'qr');
+  assert.equal(await element.getByLabel('Format').inputValue(), 'qr');
 
   const decoded = await page.evaluate(async () => {
     const element = document.querySelector('symbology-code');

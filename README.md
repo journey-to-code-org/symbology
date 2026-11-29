@@ -64,8 +64,18 @@ import '@journey-to-code/symbology/symbology-code';
 ```
 
 The widget lets a visitor generate QR, Code 128, Code 39, and EAN-13 symbols
-and download them as SVG. Zubra is only a development dependency; consuming
-the compiled element does not install Zubra or its runtime. Build or pack the
+and download them as SVG. QR codes can be styled with a logo through
+attributes (`preset`, `logo`, `logo-size`, `cta`, `qr-style`) or by the
+visitor in the widget itself. Styled designs are verified like
+`styledQr()`'s:
+
+```html
+<symbology-code value="https://example.com/jane" preset="liquid" logo="/logo.svg" cta="SCAN ME"></symbology-code>
+```
+
+See [`js/README.md`](./js/README.md#custom-element) for every attribute.
+Zubra is only a development dependency; consuming the compiled element does
+not install Zubra or its runtime. Build or pack the
 JavaScript package with `npm --prefix js run build` (Rust and the
 `wasm32-unknown-unknown` target are required).
 
