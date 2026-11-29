@@ -232,19 +232,23 @@ h2 { margin-bottom: 0; font: 600 clamp(27px, 3.4vw, 40px)/1.1 var(--display); le
 .art-note { position: absolute; right: 12%; bottom: -8px; color: var(--muted-2); font: 9px/1.6 var(--mono); letter-spacing: 1.2px; }
 .theme-toggle { width: 34px; height: 34px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--ink); cursor: pointer; font-size: 15px; }
 .theme-toggle:hover { border-color: var(--accent); }
-.eggs-section { padding-top: 70px; }
-.egg-stage { display: grid; grid-template-columns: 1.1fr .9fr; gap: 16px; align-items: stretch; }
-.egg-card { margin: 0; padding: 26px; display: grid; grid-template-columns: 240px 1fr; gap: 24px; align-items: center; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
-.egg-art { min-height: 240px; display: grid; place-items: center; }
-.egg-art svg { display: block; width: 100%; max-width: 240px; height: auto; }
-.egg-card figcaption { display: grid; gap: 10px; justify-items: start; }
-.egg-card figcaption strong { font: 600 22px/1.1 var(--display); letter-spacing: -.8px; }
-.egg-card figcaption span { color: var(--muted); font-size: 12px; line-height: 1.6; }
-.egg-gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-content: start; }
-.egg-thumb { padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); cursor: pointer; }
-.egg-thumb:hover, .egg-thumb:focus-visible { border-color: var(--accent); }
-.egg-thumb svg { display: block; width: 100%; height: auto; }
-.egg-thumb:disabled { opacity: .4; cursor: default; }
+/* The hidden easter egg: a quiet mark in the header that opens one code in a popover. */
+.egg-trigger { width: 34px; height: 34px; display: inline-grid; place-items: center; border: 1px dashed var(--line-strong); border-radius: 50%; background: transparent; color: var(--accent); cursor: pointer; font-size: 15px; transition: transform .18s ease, border-color .18s ease; }
+.egg-trigger:hover { transform: rotate(30deg); border-color: var(--accent); }
+.egg-trigger:disabled { opacity: .3; cursor: default; transform: none; }
+.egg-popover { position: fixed; right: 16px; top: 88px; z-index: 50; width: min(320px, calc(100vw - 32px)); padding: 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 18px 50px #00000033; }
+.egg-popover[hidden] { display: none; }
+.egg-close { position: absolute; top: 8px; right: 10px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; }
+.egg-close:hover { color: var(--ink); }
+.egg-popover .egg-art { min-height: 0; }
+.egg-popover .egg-art svg { display: block; width: 100%; max-width: 220px; height: auto; margin: 0 auto; }
+.egg-caption { margin: 14px 0 12px; display: grid; gap: 4px; }
+.egg-caption strong { font: 600 16px/1.2 var(--display); }
+.egg-caption span { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.egg-actions { display: flex; justify-content: flex-end; }
+.egg-next { padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface-2); color: var(--ink); cursor: pointer; font-size: 12px; font-weight: 700; }
+.egg-next:hover { border-color: var(--accent); }
+.egg-next:disabled { opacity: .4; cursor: default; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 
 .formats-section { padding: 87px 10% 98px; }

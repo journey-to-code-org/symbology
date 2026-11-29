@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Ticket to the hive · Symbology easter egg</title>
+    <meta name="description" content="Honeycomb modules, a hex-grid background: the bees approve.">
+    <style>
+      /* Each egg keeps its own colours in every system theme, so its code and page stay in step. */
+      :root { color-scheme: light; --egg-ink: #3d2b00; --egg-paper: #fff8dc; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 32px 20px; font-family: system-ui, 'Segoe UI', sans-serif; background: var(--egg-paper); color: var(--egg-ink); }
+      main { max-width: 34rem; text-align: center; }
+      .kicker { font: 500 11px ui-monospace, Consolas, monospace; letter-spacing: 1.5px; text-transform: uppercase; opacity: .7; }
+      h1 { font-size: clamp(30px, 6vw, 44px); letter-spacing: -1px; margin: 10px 0 14px; }
+      p { line-height: 1.6; margin: 0 0 22px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+      a.button { padding: 11px 16px; border-radius: 4px; border: 1px solid currentColor; color: inherit; text-decoration: none; font-weight: 700; font-size: 14px; }
+      a.button.solid { background: var(--egg-ink); color: var(--egg-paper); border-color: var(--egg-ink); }
+      a.button:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="kicker">Symbology easter egg</p>
+      <h1>Ticket to the hive</h1>
+      <p>Honeycomb modules, a hex-grid background: the bees approve.</p>
+      <div class="actions">
+        <a class="button solid" href="https://journey-to-code-org.github.io/symbology/#make">Make your own code</a>
+        <a class="button" href="https://journey-to-code-org.github.io/symbology/egg/neon/">Another egg</a>
+      </div>
+    </main>
+  </body>
+</html>

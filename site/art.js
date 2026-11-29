@@ -34,24 +34,4 @@ export function makeEgg(api, egg) {
   return { svg, egg, score: report.score };
 }
 
-/** The gallery: a button per egg, each showing that egg's own code as a thumbnail. */
-export function renderGallery(api, host, onPick) {
-  const buttons = EGGS.map((egg, index) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'egg-thumb';
-    button.setAttribute('aria-label', `Show ${egg.name}`);
-    try {
-      button.innerHTML = makeEgg(api, egg).svg;
-    } catch {
-      button.textContent = egg.name;
-      button.disabled = true;
-    }
-    button.addEventListener('click', () => onPick(index));
-    return button;
-  });
-  host.replaceChildren(...buttons);
-  return buttons;
-}
-
-export { EGGS, pickEgg };
+export { pickEgg };

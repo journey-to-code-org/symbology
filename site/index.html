@@ -29,8 +29,9 @@
         <a href="#make">Make</a>
         <a href="#style">Style</a>
         <a href="#scan">Scan</a>
-        <a href="#eggs">Eggs</a>
+
         <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="Switch to dark mode"><span aria-hidden="true">◐</span></button>
+        <button id="egg-trigger" class="egg-trigger" type="button" aria-label="Surprise: show a random easter-egg code" aria-expanded="false" aria-controls="egg-popover" title="?"><span aria-hidden="true">✳</span></button>
         <a class="source-link" href="https://github.com/journey-to-code-org/symbology">Source <span aria-hidden="true">↗</span></a>
       </nav>
     </header>
@@ -222,23 +223,7 @@ if (!report.ok) console.log(report.errors); // what to change, in plain words</c
         </div>
       </section>
 
-      <section id="eggs" class="tool-section eggs-section">
-        <div class="section-heading">
-          <div><p class="eyebrow">04 — EASTER EGGS</p><h2>Five codes, five moods.</h2></div>
-          <p>Each one is a real styled code, made and verified in your browser. Scan one to see where it goes, or try the next.</p>
-        </div>
-        <div class="egg-stage">
-          <figure class="egg-card">
-            <div id="egg-art" class="egg-art" role="img" aria-label="A styled QR easter-egg code"></div>
-            <figcaption>
-              <strong id="egg-name">Loading an egg…</strong>
-              <span id="egg-note"></span>
-              <button id="egg-next" class="button button-green" type="button" disabled>Another one <span aria-hidden="true">↻</span></button>
-            </figcaption>
-          </figure>
-          <div class="egg-gallery" id="egg-gallery" aria-label="All easter-egg codes"></div>
-        </div>
-      </section>
+
 
       <section class="formats-section">
         <p class="eyebrow">BUILT FOR THE EVERYDAY</p>
@@ -250,6 +235,15 @@ if (!report.ok) console.log(report.errors); // what to change, in plain words</c
         </div>
       </section>
     </main>
+
+    <div id="egg-popover" class="egg-popover" role="dialog" aria-label="Easter egg" hidden>
+      <button id="egg-close" class="egg-close" type="button" aria-label="Close">×</button>
+      <div id="egg-art" class="egg-art" role="img" aria-label="A styled QR easter-egg code"></div>
+      <p class="egg-caption"><strong id="egg-name">Finding one…</strong><span id="egg-note"></span></p>
+      <div class="egg-actions">
+        <button id="egg-next" class="egg-next" type="button" disabled>Another one <span aria-hidden="true">↻</span></button>
+      </div>
+    </div>
 
     <footer>
       <a class="wordmark" href="#top"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>symbology<span class="wordmark-dot">.</span></span></a>
