@@ -26,6 +26,8 @@ before(async () => {
     if (path === '/app.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(siteFile('app.js'));
     if (path === '/styles.css') return res.writeHead(200, { 'content-type': 'text/css' }).end(siteFile('styles.css'));
     if (['/compress.js', '/art.js', '/eggs.js'].includes(path)) return res.writeHead(200, { 'content-type': 'text/javascript' }).end(siteFile(path.slice(1)));
+    const egg = /^\/egg\/([a-z]+)\/?$/.exec(path);
+    if (egg) return res.writeHead(200, { 'content-type': 'text/html' }).end(siteFile(`egg/${egg[1]}/index.html`));
     if (path === '/dist/symbology-code.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(zubraElement);
     if (path === '/assets/qr.js' || path === '/qr.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(loader);
     if (path === '/assets/style.js' || path === '/style.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(styleModule);
@@ -287,24 +289,43 @@ test('the demo has dark mode that follows the system, can be overridden, and rem
   await context.close();
 });
 
-test('the hero and easter eggs are generated codes, and each egg verifies', { skip: !chrome && 'no Chrome' }, async () => {
+test('the hero is generated, and a hidden header egg opens a random verified code', { skip: !chrome && 'no Chrome' }, async () => {
   const page = await browser.newPage();
   await page.goto(`${base}/symbology/`);
   await page.locator('#hero-qr svg').waitFor();
   await page.locator('#hero-bar svg').waitFor();
   assert.match(await page.locator('#hero-qr').innerHTML(), /<svg[^>]*viewBox/);
   assert.match(await page.locator('#hero-bar').innerHTML(), /<svg[^>]*viewBox/);
+  assert.equal(await page.locator('#eggs, .eggs-section').count(), 0, 'the eggs live in the header, not a section');
+  assert.equal(await page.locator('nav a[href="#eggs"]').count(), 0, 'no visible Eggs link');
+  assert.equal(await page.locator('#egg-popover').isHidden(), true, 'closed until found');
+  await page.locator('#egg-trigger').click();
   await page.locator('#egg-art svg').waitFor();
+  assert.equal(await page.locator('#egg-popover').isVisible(), true);
   const first = await page.locator('#egg-name').textContent();
-  const thumbs = await page.locator('.egg-thumb:not([disabled]) svg').count();
-  assert.equal(thumbs, 5, 'every egg draws a verified thumbnail');
-  await page.locator('#egg-gallery button').nth(2).click();
-  assert.equal(await page.locator('#egg-name').textContent(), 'Blueprint');
-  await page.locator('#egg-next').click();
-  assert.notEqual(await page.locator('#egg-name').textContent(), 'Blueprint', 'Another one never repeats the last egg');
-  assert.ok(first.length > 0);
+  const names = new Set([first]);
+  for (let i = 0; i < 8; i++) {
+    await page.locator('#egg-next').click();
+    await page.waitForFunction(() => document.querySelector('#egg-art svg'));
+    names.add(await page.locator('#egg-name').textContent());
+  }
+  assert.ok(names.size >= 3, `eggs vary: ${[...names].join(', ')}`);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#egg-popover').isHidden(), true, 'Escape closes it');
 });
 
+test('every easter egg links to a page that exists on the site', { skip: !chrome && 'no Chrome' }, async () => {
+  const { EGGS, SITE_BASE } = await import('../../site/eggs.js');
+  for (const egg of EGGS) {
+    assert.ok(egg.url.startsWith(SITE_BASE), egg.url);
+    const path = new URL(egg.url).pathname.replace(/^\/symbology/, '');
+    const page = await browser.newPage();
+    const response = await page.goto(`${base}${path}`);
+    assert.equal(response.status(), 200, `${egg.name} at ${path}`);
+    assert.match(await page.locator('h1').textContent(), new RegExp(egg.name));
+    await page.close();
+  }
+});
 test('Zubra element draws a styled code from attributes: preset, fetched logo, call to action', { skip: !chrome && 'no Chrome' }, async () => {
   const page = await browser.newPage();
   await page.goto(base);

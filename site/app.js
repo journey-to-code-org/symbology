@@ -2,7 +2,7 @@
 import { loadQr } from './assets/qr.js?v=__BUILD__';
 import { styledQr } from './assets/style.js?v=__BUILD__';
 import { compressImage, formatBytes } from './compress.js?v=__BUILD__';
-import { heroQr, heroBarcode, makeEgg, renderGallery, EGGS, pickEgg } from './art.js?v=__BUILD__';
+import { heroQr, heroBarcode, makeEgg, pickEgg } from './art.js?v=__BUILD__';
 
 const $ = (selector) => document.querySelector(selector);
 const elements = {
@@ -382,18 +382,20 @@ systemDark.addEventListener('change', (event) => {
 setTheme(currentTheme(), false);
 
 // ---------------------------------------------------------------------------
-// Hero art and easter eggs: real codes from the generator, checked before they are shown.
+// Easter eggs: hidden in the header. Opening one draws a random egg's code, checked before it
+// shows. Each code links to its own page on this site.
 // ---------------------------------------------------------------------------
 
 let eggShown;
-const eggElements = { art: $('#egg-art'), name: $('#egg-name'), note: $('#egg-note'), next: $('#egg-next'), gallery: $('#egg-gallery') };
+const eggPopover = $('#egg-popover');
+const eggTrigger = $('#egg-trigger');
+const eggElements = { art: $('#egg-art'), name: $('#egg-name'), note: $('#egg-note'), next: $('#egg-next') };
 
-function showEgg(index) {
-  const egg = EGGS[index];
+function showEgg(egg) {
   try {
     const { svg } = makeEgg(api, egg);
     eggElements.art.innerHTML = svg;
-    eggElements.art.setAttribute('aria-label', egg.name);
+    eggElements.art.setAttribute('aria-label', `${egg.name}: scan to open its page`);
     eggElements.name.textContent = egg.name;
     eggElements.note.textContent = egg.note;
     eggShown = egg;
@@ -404,10 +406,25 @@ function showEgg(index) {
   }
 }
 
-function nextEgg() {
-  const next = pickEgg(eggShown);
-  showEgg(EGGS.indexOf(next));
+function openEgg() {
+  showEgg(pickEgg(eggShown));
+  eggPopover.hidden = false;
+  eggTrigger.setAttribute('aria-expanded', 'true');
+  $('#egg-close').focus();
 }
+
+function closeEgg() {
+  eggPopover.hidden = true;
+  eggTrigger.setAttribute('aria-expanded', 'false');
+  eggTrigger.focus();
+}
+
+eggTrigger.addEventListener('click', openEgg);
+$('#egg-close').addEventListener('click', closeEgg);
+eggElements.next.addEventListener('click', () => showEgg(pickEgg(eggShown)));
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !eggPopover.hidden) closeEgg();
+});
 
 async function initialize() {
   try {
@@ -415,9 +432,7 @@ async function initialize() {
     api = await loadQr(wasmUrl);
     heroQr(api, $('#hero-qr'));
     heroBarcode(api, $('#hero-bar'));
-    showEgg(Math.floor(Math.random() * EGGS.length));
-    renderGallery(api, eggElements.gallery, showEgg);
-    eggElements.next.addEventListener('click', nextEgg);
+    eggTrigger.disabled = false;
     elements.preview.replaceChildren();
     elements.previewSize.textContent = 'Ready when you are';
     elements.generate.disabled = false;
