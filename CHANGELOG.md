@@ -4,6 +4,31 @@ Notable changes to Symbology are documented here.
 
 ## Unreleased
 
+### Added
+
+- Error-correction levels L, Q and H alongside M (`ec.rs`). The decoder now
+  reads symbols at any level.
+- `design()`, which plans styled symbols with a centred logo area. The area
+  is accepted only when every Reed–Solomon block can still correct what it
+  hides, within a safety share of its budget. The planner also reports
+  module roles and the budget, and is exported to WebAssembly as `qr_design`
+  (the `KQRS` layout) and to JavaScript as `qr.design()`.
+- `@journey-to-code/symbology/style`, a styled SVG renderer with module
+  shapes, eye shapes, gradients, embedded logos, call-to-action frames and
+  presets. Every drawing is decoded back before it is returned.
+- `@journey-to-code/symbology/ai`, a dependency-free LLM designer for
+  Anthropic, OpenAI and OpenAI-compatible APIs. It feeds refusals back to
+  the model and never returns a code that fails to scan. Also exports tool
+  definitions and `style.schema.json`.
+- The `symbology-mcp` stdio MCP server, which serves both the 2026-07-28
+  and the earlier `initialize` protocol eras.
+- `QrError` codes `logo-too-large` and `invalid-options`.
+
+### Unchanged
+
+- `encode()`, `qr_encode` and the `KQRM` layout draw exactly the same
+  symbols as before.
+
 ## 0.2.0 - 2026-11-13
 
 ### Added

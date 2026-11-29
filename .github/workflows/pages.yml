@@ -25,6 +25,7 @@ jobs:
           mkdir -p _site/assets
           cp -R site/. _site/
           cp js/qr.js _site/assets/qr.js
+          cp js/style.js _site/assets/style.js
           cp target/wasm32-unknown-unknown/release/symbology.wasm _site/assets/symbology.wasm
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
