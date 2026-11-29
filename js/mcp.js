@@ -13,7 +13,7 @@ import { styledQr, PRESETS } from './style.js';
 
 const MODERN = ['2026-07-28'];
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-const SERVER_INFO = { name: 'symbology', title: 'Symbology QR designer', version: '0.3.0' };
+const SERVER_INFO = { name: 'symbology', title: 'Symbology QR designer', version: '0.3.1' };
 const INSTRUCTIONS =
   'Design scannable, branded QR codes for URLs. Call describe_style_schema or list_presets first if unsure, then design_qr with the URL and a style. ' +
   'If design_qr reports errors, change only what they name and call it again. Every returned SVG has been decoded back to the URL.';

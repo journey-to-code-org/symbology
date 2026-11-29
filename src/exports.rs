@@ -271,11 +271,16 @@ pub extern "C" fn qr_result_len() -> usize {
 mod tests {
     use super::*;
 
+    /// The exports share one answer buffer, and tests run in parallel. A host is single-threaded,
+    /// so each call holds this lock from the export to the copy-out, as a host's one thread would.
+    static HOST: Mutex<()> = Mutex::new(());
+
     /// As a host does: copy in, call, copy the answer out, free.
     fn call(
         f: unsafe extern "C" fn(*const u8, usize) -> i32,
         input: &[u8],
     ) -> Result<Vec<u8>, i32> {
+        let _host = HOST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let pointer = qr_alloc(input.len());
         unsafe {
             std::ptr::copy_nonoverlapping(input.as_ptr(), pointer, input.len());
@@ -296,6 +301,7 @@ mod tests {
         input: &[u8],
         format: u32,
     ) -> Result<Vec<u8>, i32> {
+        let _host = HOST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let pointer = qr_alloc(input.len());
         std::ptr::copy_nonoverlapping(input.as_ptr(), pointer, input.len());
         let code = function(pointer, input.len(), format);
