@@ -60,6 +60,43 @@ export function eggPage(egg, index) {
 `;
 }
 
+/** The hero code's landing page: what the code is, and a way to make one. */
+export function heroPage() {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Made with Symbology</title>
+    <meta name="description" content="This QR code was generated in the browser by Symbology.">
+    <style>
+      :root { color-scheme: light; --hero-ink: #17241f; --hero-paper: #f5f4ee; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 32px 20px; font-family: system-ui, 'Segoe UI', sans-serif; background: var(--hero-paper); color: var(--hero-ink); }
+      main { max-width: 34rem; text-align: center; }
+      .kicker { font: 500 11px ui-monospace, Consolas, monospace; letter-spacing: 1.5px; text-transform: uppercase; opacity: .7; }
+      h1 { font-size: clamp(30px, 6vw, 44px); letter-spacing: -1px; margin: 10px 0 14px; }
+      p { line-height: 1.6; margin: 0 0 22px; }
+      a.button { display: inline-block; padding: 11px 16px; border-radius: 4px; background: var(--hero-ink); color: var(--hero-paper); text-decoration: none; font-weight: 700; font-size: 14px; }
+      a.button:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="kicker">Symbology</p>
+      <h1>Made with Symbology</h1>
+      <p>This code was drawn in your browser by a dependency-free Rust engine, and checked by decoding it back before it was shown.</p>
+      <a class="button" href="${SITE_BASE}#make">Make your own code</a>
+    </main>
+  </body>
+</html>
+`;
+}
+
+mkdirSync(resolve(siteRoot, 'hero'), { recursive: true });
+writeFileSync(resolve(siteRoot, 'hero', 'index.html'), heroPage());
+console.log('wrote hero/index.html');
+
 for (const [index, egg] of EGGS.entries()) {
   const dir = resolve(siteRoot, 'egg', egg.slug);
   mkdirSync(dir, { recursive: true });

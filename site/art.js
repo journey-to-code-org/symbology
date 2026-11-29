@@ -2,9 +2,10 @@
 // and the easter-egg codes. Each styled code is verified (styledQr) before it is shown.
 
 import { styledQr } from './assets/style.js?v=__BUILD__';
-import { EGGS, pickEgg } from './eggs.js?v=__BUILD__';
+import { EGGS, SITE_BASE, pickEgg } from './eggs.js?v=__BUILD__';
 
-const HERO_URL = 'https://symbology.dev/hero';
+/** Where the hero code leads: a real page on this site, so a scan never hits a dead link. */
+const HERO_URL = `${SITE_BASE}hero/`;
 
 /** Put a plain QR (level H, a good default for print) in `host`, verified by decoding it back. */
 export function heroQr(api, host) {
