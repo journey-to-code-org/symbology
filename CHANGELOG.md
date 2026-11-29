@@ -4,6 +4,8 @@ Notable changes to Symbology are documented here.
 
 ## Unreleased
 
+## 0.3.1 - 2026-11-29
+
 ### Added
 
 - `<symbology-code>` draws styled QR codes with a logo, configured with the
