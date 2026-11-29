@@ -24,6 +24,25 @@ const svg = symbology.svg(code);
 URL. Encoding supports QR, Code 128, Code 39, and EAN-13. The decoder reads
 QR frames and linear-barcode scanlines or frames.
 
+## Styled codes, logos, and LLM design
+
+```js
+import { styledQr } from '@journey-to-code/symbology/style';
+
+const { svg, report } = styledQr(symbology, 'https://example.com/jane', {
+  preset: 'liquid',
+  logo: { svg: logoMarkup, size: 0.22 },
+  frame: { text: 'SCAN ME' },
+});
+```
+
+Each result has been decoded back to the URL. `svg` is `null`, and
+`report.errors` explains why, when it could not be verified.
+`@journey-to-code/symbology/ai` adds `createDesigner()`, which lets an LLM
+write the style for you (Anthropic, OpenAI, or any OpenAI-compatible API,
+using plain `fetch`). The `symbology-mcp` binary exposes the same thing to
+MCP clients. See the repository README for details.
+
 ## Custom element
 
 Import the widget once from a JavaScript entry point that resolves npm

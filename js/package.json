@@ -25,16 +25,37 @@
       "types": "./qr.d.ts",
       "import": "./qr.js"
     },
+    "./style": {
+      "types": "./style.d.ts",
+      "import": "./style.js"
+    },
+    "./ai": {
+      "types": "./ai.d.ts",
+      "import": "./ai.js"
+    },
+    "./mcp": "./mcp.js",
+    "./style.schema.json": "./style.schema.json",
     "./symbology-code": {
       "types": "./dist/symbology-code.d.ts",
       "import": "./dist/symbology-code.js"
     },
     "./symbology.wasm": "./symbology.wasm"
   },
+  "bin": {
+    "symbology-mcp": "bin/symbology-mcp.js"
+  },
   "types": "./qr.d.ts",
   "files": [
     "qr.js",
     "qr.d.ts",
+    "style.js",
+    "style.d.ts",
+    "schema.js",
+    "style.schema.json",
+    "ai.js",
+    "ai.d.ts",
+    "mcp.js",
+    "bin/",
     "symbology.wasm",
     "dist/",
     "components/"

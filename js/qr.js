@@ -6,12 +6,19 @@
 //   qr.decode({ width, height, luma });   // Uint8Array; qr.decodeText(...) for a string
 //   const bars = qr.encodeCode128('Ticket-42'); // { type, width, modules }
 //   qr.scanFrame({ width, height, luma });      // first QR or linear code found
+//   qr.design(url, { logo: { size: 0.22 } });   // level, roles, logo area; see style.js to draw it
 //
 // No dependencies. Errors are QrError, with `code` one of: empty, too-long, not-found,
-// unsupported, uncorrectable, malformed, bad-frame, frame-too-large.
+// unsupported, uncorrectable, malformed, bad-frame, frame-too-large, logo-too-large,
+// invalid-options.
 
-const CODES = [null, 'empty', 'too-long', 'not-found', 'unsupported', 'uncorrectable', 'malformed', 'bad-frame', 'frame-too-large'];
+const CODES = [null, 'empty', 'too-long', 'not-found', 'unsupported', 'uncorrectable', 'malformed', 'bad-frame', 'frame-too-large', 'logo-too-large', 'invalid-options'];
 const MATRIX_HEADER = 12;
+const STYLED_HEADER = 32;
+const LEVELS = ['L', 'M', 'Q', 'H'];
+const LOGO_SHAPES = { square: 1, circle: 2 };
+/** What each module is for, by the role number `design()` reports. */
+export const ROLES = ['data', 'remainder', 'finder', 'separator', 'timing', 'alignment', 'format', 'version', 'dark-module'];
 const BARCODE_FORMATS = { code128: 1, code39: 2, ean13: 3 };
 const BARCODE_CODES = ['empty', 'invalid-input', 'invalid-length', 'invalid-checksum', 'bad-scanline', 'not-found'];
 
@@ -81,6 +88,72 @@ export async function loadQr(source) {
     return { size, modules: matrix.subarray(MATRIX_HEADER) };
   }
 
+  /**
+   * Plan a symbol with any error-correction level and room for a centred logo. The logo area is
+   * accepted only if every Reed–Solomon block can still correct whatever the logo hides, within
+   * `safety` of its budget. `covered` marks the modules a renderer should leave out.
+   */
+  function design(input, { level = 'auto', minVersion = 1, maxVersion = 10, mask = 'auto', logo = null, safety = 0.5 } = {}) {
+    if (!wasm.qr_design) throw new TypeError('design: this WebAssembly build has no qr_design');
+    const data = bytesOf(input);
+    const head = new Uint8Array(16 + data.length);
+    const view = new DataView(head.buffer);
+    const byte = (value) => {
+      if (!Number.isInteger(value) || value < 0 || value > 254) throw new QrError('invalid-options');
+      return value;
+    };
+    const fixed = (value, unit) => {
+      const scaled = Math.round(Number(value) * unit);
+      if (!Number.isFinite(scaled) || scaled < 0 || scaled > 65535) throw new QrError('invalid-options');
+      return scaled;
+    };
+    head[0] = level === 'auto' ? 255 : byte(LEVELS.indexOf(level) < 0 ? -1 : LEVELS.indexOf(level));
+    head[1] = byte(minVersion);
+    head[2] = byte(maxVersion);
+    head[3] = mask === 'auto' ? 255 : byte(mask);
+    if (logo) {
+      const shape = LOGO_SHAPES[logo.shape ?? 'circle'];
+      if (!shape) throw new QrError('invalid-options');
+      head[4] = shape;
+      view.setUint16(6, fixed(logo.width ?? logo.size, 1000), true);
+      view.setUint16(8, fixed(logo.height ?? logo.size, 1000), true);
+      view.setUint16(10, fixed(logo.padding ?? 0.5, 100), true);
+    }
+    view.setUint16(12, fixed(safety, 1000), true);
+    head.set(data, 16);
+
+    const bytes = call(wasm.qr_design, head);
+    if (new TextDecoder().decode(bytes.subarray(0, 4)) !== 'KQRS' || bytes.length < STYLED_HEADER) {
+      throw new TypeError('design: invalid response from WebAssembly');
+    }
+    const out = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const size = out.getUint32(12, true);
+    const cells = bytes.subarray(STYLED_HEADER);
+    if (cells.length !== size * size) throw new TypeError('design: invalid response from WebAssembly');
+    const [blocks, check, allowed] = bytes.subarray(16, 19);
+    const damaged = Array.from(bytes.subarray(24, 24 + blocks));
+    const worst = Math.max(0, ...damaged);
+    return {
+      size,
+      level: LEVELS[bytes[6]],
+      version: bytes[7],
+      mask: bytes[8],
+      modules: cells.map((cell) => cell & 1),
+      roles: cells.map((cell) => (cell >> 1) & 15),
+      covered: cells.map((cell) => (cell >> 5) & 1),
+      budget: {
+        blocks,
+        check,
+        correctable: check >> 1,
+        allowed,
+        damaged,
+        worst,
+        spare: (check >> 1) - worst,
+        coveredModules: out.getUint32(20, true),
+      },
+    };
+  }
+
   /** Read the payload out of an 8-bit grayscale frame: `{ width, height, luma }`, one byte per pixel. */
   function decode({ width, height, luma }) {
     if (!wasm.qr_decode) throw new TypeError('decode: this build has no decoder (built without the decode feature)');
@@ -132,6 +205,7 @@ export async function loadQr(source) {
 
   return {
     encode,
+    design,
     decode,
     decodeText: (frame) => new TextDecoder().decode(decode(frame)),
     svg: (code, options) => svg(typeof code === 'string' || code instanceof Uint8Array ? encode(code) : code, options),

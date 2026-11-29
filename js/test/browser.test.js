@@ -11,6 +11,7 @@ import { wasmPath, fixtures } from './load.js';
 
 const chrome = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((path) => path && existsSync(path));
 const loader = readFileSync(fileURLToPath(new URL('../qr.js', import.meta.url)));
+const styleModule = readFileSync(fileURLToPath(new URL('../style.js', import.meta.url)));
 const wasm = readFileSync(wasmPath);
 const siteFile = (name) => readFileSync(fileURLToPath(new URL(`../../site/${name}`, import.meta.url)));
 const zubraElement = readFileSync(fileURLToPath(new URL('../dist/symbology-code.js', import.meta.url)));
@@ -25,6 +26,7 @@ before(async () => {
     if (path === '/styles.css') return res.writeHead(200, { 'content-type': 'text/css' }).end(siteFile('styles.css'));
     if (path === '/dist/symbology-code.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(zubraElement);
     if (path === '/assets/qr.js' || path === '/qr.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(loader);
+    if (path === '/assets/style.js' || path === '/style.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(styleModule);
     if (path === '/assets/symbology.wasm' || path === '/symbology.wasm') return res.writeHead(200, { 'content-type': 'application/wasm' }).end(wasm);
     res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>qr</title>');
   });
@@ -74,6 +76,48 @@ test('an SVG made on the server, painted in the browser, reads back', { skip: !c
     return qr.decodeText({ width: 360, height: 360, luma });
   }, markup);
   assert.equal(read, text);
+});
+
+test('styled codes painted by Chrome, logo and all, read back', { skip: !chrome && 'no Chrome' }, async () => {
+  const page = await browser.newPage();
+  await page.goto(base);
+  const results = await page.evaluate(async () => {
+    const { loadQr } = await import('/qr.js');
+    const { styledQr, PRESETS } = await import('/style.js');
+    const qr = await loadQr(await fetch('/symbology.wasm'));
+    const url = 'https://journey-to-code.org/cards/jane-doe';
+    // A busy, dark logo: the worst case for a reader, since it looks like modules.
+    const checker = Array.from({ length: 64 }, (_, i) => ((i + Math.floor(i / 8)) % 2 ? `<rect x="${i % 8}" y="${Math.floor(i / 8)}" width="1" height="1"/>` : '')).join('');
+    const logo = { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><g fill="#000">${checker}</g></svg>`, size: 0.22 };
+    const read = async (svg) => {
+      const image = new Image();
+      image.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      await image.decode();
+      const width = 420;
+      const height = Math.round((width * image.naturalHeight) / image.naturalWidth) || width;
+      const canvas = Object.assign(document.createElement('canvas'), { width, height });
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0, width, height);
+      const { data } = context.getImageData(0, 0, width, height);
+      const luma = new Uint8Array(width * height);
+      for (let i = 0; i < luma.length; i++) luma[i] = (data[i * 4] * 299 + data[i * 4 + 1] * 587 + data[i * 4 + 2] * 114) / 1000;
+      try {
+        return qr.decodeText({ width, height, luma });
+      } catch (error) {
+        return `error: ${error.code}`;
+      }
+    };
+    const out = [];
+    for (const preset of Object.keys(PRESETS)) {
+      const { svg, report } = styledQr(qr, url, { preset, logo, frame: { text: 'SCAN ME', color: '#111111' } });
+      out.push({ preset, ok: report.ok, errors: report.errors, read: svg ? await read(svg) : null });
+    }
+    return { url, out };
+  });
+  for (const { preset, ok, errors, read } of results.out) {
+    assert.ok(ok, `${preset}: ${errors.join('; ')}`);
+    assert.equal(read, results.url, `${preset} reads back from Chrome's pixels`);
+  }
 });
 
 test('linear barcodes encode, scan, and render in the browser', { skip: !chrome && 'no Chrome' }, async () => {

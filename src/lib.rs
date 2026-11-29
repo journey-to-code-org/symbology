@@ -2,7 +2,9 @@
 //!
 //! [`encode()`] turns bytes into a QR symbol, and `decode` (behind the `decode`
 //! feature, on by default) reads a camera frame back into the bytes. QR
-//! support is byte mode, level M and versions 1–10, which holds 213 bytes.
+//! support is byte mode and versions 1–10; [`encode()`] uses level M (213
+//! bytes), and [`design()`] any level, with room for a logo that is checked
+//! against every Reed–Solomon block's correction budget.
 //! [`barcode`] provides Code 128, Code 39, and EAN-13 encoding and scanline
 //! decoding.
 //!
@@ -15,6 +17,8 @@
 pub mod barcode;
 #[cfg(feature = "decode")]
 pub mod decode;
+pub mod design;
+pub mod ec;
 pub mod encode;
 pub mod exports;
 pub mod layout;
@@ -26,6 +30,8 @@ pub mod wire;
 
 #[cfg(feature = "decode")]
 pub use decode::{decode, Frame};
+pub use design::{design, Logo, LogoShape, Options, Role, Styled};
+pub use ec::Level;
 pub use encode::{encode, Code, MAX_BYTES};
 #[cfg(feature = "decode")]
 pub use scan::{scan_frame, DetectedCode, ScanError};
@@ -50,6 +56,12 @@ pub enum QrError {
     BadFrame,
     /// The frame exceeds the largest size decode accepts (decode.rs).
     FrameTooLarge,
+    /// The data fits, but no allowed level and version leaves enough error
+    /// correction to cover the requested logo (design.rs).
+    LogoTooLarge,
+    /// Design options out of range: logo size, padding, versions, mask, or
+    /// safety share.
+    InvalidOptions,
 }
 
 #[cfg(all(test, feature = "decode"))]

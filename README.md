@@ -5,15 +5,15 @@ Code 128, Code 39, and EAN-13.
 
 ## Where it came from
 
-The QR code was written for [Kin](https://github.com/mnichols08/ZTM-Build-Fest/tree/main/projects/kin) (`rust/src/qr/`, copied at commit 272b8fc), which uses it for invitation and sign-in links and allows itself no crates. `encode.rs`, `decode.rs`, `layout.rs`, `rs.rs`, `tables.rs`, `tests.rs` and `coverage.rs` are unchanged from Kin, so the two can be compared file by file. `lib.rs` and `wire.rs` adapt the QR code here; `barcode.rs` adds the linear barcode formats.
+The QR code was written for [Kin](https://github.com/mnichols08/ZTM-Build-Fest/tree/main/projects/kin) (`rust/src/qr/`, copied at commit 272b8fc), which uses it for invitation and sign-in links and allows itself no crates. `encode.rs`, `layout.rs`, `rs.rs`, `tables.rs`, `tests.rs` and `coverage.rs` are unchanged from Kin, so the two can be compared file by file. `decode.rs` differs only in reading the format's error-correction level (from `ec.rs`) instead of assuming M. `lib.rs` and `wire.rs` adapt the QR code here; `ec.rs` and `design.rs` add levels L, Q and H and logo planning; `barcode.rs` adds the linear barcode formats.
 
 ## What it supports
 
 | | |
 | --- | --- |
 | Mode | Byte mode only (any bytes; UTF-8 text in practice) |
-| Error correction | Level M only |
-| Versions | 1 to 10, so up to 213 bytes |
+| Error correction | `encode()` uses level M; `design()` uses L, M, Q or H; the decoder reads all four |
+| Versions | 1 to 10, so up to 213 bytes at M (119 at H) |
 | Decode input | An 8-bit grayscale frame up to 1280 × 720 pixels; dark-on-light, then inverted |
 | Allocation | Encoding works in fixed-size storage; the decoder reuses a scratch buffer between frames |
 
@@ -69,11 +69,104 @@ the compiled element does not install Zubra or its runtime. Build or pack the
 JavaScript package with `npm --prefix js run build` (Rust and the
 `wasm32-unknown-unknown` target are required).
 
-Errors are `QrError`, with `code` one of `empty`, `too-long`, `not-found`, `unsupported`, `uncorrectable`, `malformed`, `bad-frame`, `frame-too-large`. Underneath is `src/exports.rs`, a small C ABI (`qr_alloc`, `qr_encode`, `qr_decode`, `qr_barcode_encode`, `qr_barcode_scanline`, `qr_scan`, `qr_result_ptr`/`qr_result_len`, `qr_free`) any WebAssembly host can call.
+Errors are `QrError`, with `code` one of `empty`, `too-long`, `not-found`, `unsupported`, `uncorrectable`, `malformed`, `bad-frame`, `frame-too-large`, `logo-too-large`, `invalid-options`. Underneath is `src/exports.rs`, a small C ABI (`qr_alloc`, `qr_encode`, `qr_design`, `qr_decode`, `qr_barcode_encode`, `qr_barcode_scanline`, `qr_scan`, `qr_result_ptr`/`qr_result_len`, `qr_free`) any WebAssembly host can call.
 Linear-code input errors are `BarcodeError` values: `empty`, `invalid-input`,
 `invalid-length`, `invalid-checksum`, `bad-scanline`, or `not-found`. Barcode
 encoding and decoding are implemented by the Rust crate and exposed to
 JavaScript through its WebAssembly exports.
+
+### Styled codes with a logo
+
+`design()` plans a symbol for a styled rendering: a choice of level, a
+version range, and a centred logo area. A logo hides modules, and every
+hidden module can spoil the codeword it belongs to. The planner maps each
+hidden module to its codeword and Reed–Solomon block. It accepts a layout
+only when every block's spoiled codewords stay within `safety` (default
+one half) of what that block can correct. The rest of the budget is kept
+for wear, glare and blur. Function patterns are never covered. Versions
+7–10 have an alignment pattern in the centre, so a centred logo needs
+version 6 or lower: 58 bytes at level H, which is plenty for a URL.
+
+```rust
+use symbology::{design, Level, Logo, LogoShape, Options};
+
+let styled = design(b"https://example.org/jane", &Options {
+    logo: Some(Logo { shape: LogoShape::Circle, width: 0.22, height: 0.22, padding: 0.5 }),
+    ..Options::default()
+})?;                           // level H, a version ≤ 6, a mask chosen for the visible modules
+styled.modules();              // every module's true value
+styled.covered_map();          // where the logo goes; draw those modules as you like
+styled.role_map();             // finder, timing, alignment, data… for styling the eyes apart
+styled.budget.spare();         // corrections the worst block still has after the logo
+```
+
+The data is never changed, so a code with nothing over the logo area still
+reads. Tests decode every accepted layout with the logo area drawn light,
+dark, as noise, and with every hidden module wrong.
+
+From JavaScript, `@journey-to-code/symbology/style` draws these layouts as
+SVG. It offers module shapes (square, dot, rounded, diamond, squircle,
+liquid, bars), eye frame and ball shapes, solid or gradient colours, an
+embedded logo, a "scan me" frame, and presets. Before it returns an SVG, it
+checks colours against a strict grammar and a contrast minimum, checks
+logos for scripts and external links, and decodes the drawing back with a
+built-in rasterizer: as drawn, blurred, and with the logo area showing the
+worst possible pattern. When any check fails, `svg` is `null` and
+`report.errors` says what to change.
+
+```js
+import { loadQr } from '@journey-to-code/symbology';
+import { styledQr } from '@journey-to-code/symbology/style';
+
+const qr = await loadQr();
+const { svg, report } = styledQr(qr, 'https://example.org/jane', {
+  preset: 'corporate',
+  modules: { shape: 'rounded', scale: 0.9 },
+  eyes: { frame: 'leaf', ball: 'circle' },
+  colors: { foreground: '#0b2545', eyeBall: '#8d6a00', background: '#ffffff' },
+  logo: { svg: logoMarkup, size: 0.22 },
+  frame: { text: 'SCAN FOR MY PORTFOLIO' },
+  title: "Jane Doe's portfolio",
+});
+// report: { ok, errors, warnings, level, version, score, budget, print: { minWidthMm } }
+```
+
+### Designing with a language model
+
+`@journey-to-code/symbology/ai` lets an application describe a code in words
+and get back a verified design. It has no SDK dependencies: it calls
+Anthropic, OpenAI, or any OpenAI-compatible endpoint (Ollama, OpenRouter, a
+proxy) with `fetch`. The model only proposes a style. Each proposal is
+validated, drawn and decoded. If it fails, the errors go back to the model,
+up to `maxAttempts` times. A code that does not scan is never returned.
+
+```js
+import { createDesigner } from '@journey-to-code/symbology/ai';
+
+const designer = createDesigner({ provider: 'anthropic', model: process.env.MODEL, apiKey: process.env.ANTHROPIC_API_KEY });
+const { svg, style, report } = await designer.generate({
+  data: 'https://example.org/jane',
+  prompt: 'Elegant navy and gold for a law firm business card',
+  logo: { svg: logoMarkup },   // yours always wins; or drawLogo: true for a simple model-drawn mark
+});
+```
+
+Keep keys on a server; in a browser, set `baseUrl` to your own proxy. If you
+make your own model calls, `toolDefinitions` (Anthropic, OpenAI, plain JSON
+Schema) and `style.schema.json` describe the style object, and
+`styledQr()` does the checking.
+
+An MCP server ships as `symbology-mcp`. With it, Claude Desktop, Cursor,
+Cline and other MCP clients can design codes with their own model, and no
+key reaches this package:
+
+```json
+{ "mcpServers": { "symbology": { "command": "npx", "args": ["-y", "-p", "@journey-to-code/symbology", "symbology-mcp"] } } }
+```
+
+It provides `design_qr`, `list_presets` and `describe_style_schema`. It
+accepts both stateless 2026-07-28 requests and the older `initialize`
+handshake.
 
 ### Linear barcodes (Rust)
 
@@ -153,7 +246,8 @@ Open `http://localhost:8000/site/`. GitHub Pages deployment is handled by
 
 ## Not here yet
 
-- Other modes, levels and versions above 10.
+- Other modes and versions above 10.
+- Picture-in-code (QArt-style) designs and halftone module images.
 
 ## Licence
 
