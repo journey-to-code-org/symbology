@@ -183,6 +183,16 @@ test('the service refuses what it should', async () => {
   assert.equal(withLogo.style.logo.svg, undefined, 'no image goes back either');
 });
 
+test('the test-only sign-in is off unless DEV_SIGN_IN is "true"', async () => {
+  const { call } = setup();
+  assert.equal((await call('/auth/dev/start')).status, 404);
+  const store = memoryStore();
+  const service = createService({ qr, store, fetch: fakeNet().fetch, now: () => NOW });
+  const response = await service.fetch(new Request('https://ai.test/auth/dev/start?as=ada', { redirect: 'manual' }), { ...env, DEV_SIGN_IN: 'true' });
+  const token = decodeURIComponent(new URL(response.headers.get('location')).hash.replace('#ai-session=', ''));
+  assert.deepEqual(await readSession(env.SESSION_SECRET, token, NOW), { id: 'dev:ada', name: 'ada' });
+});
+
 test('withFallbacks only changes Messages API calls', async () => {
   const seen = [];
   const wrapped = withFallbacks(async (url, init) => seen.push({ url, init }));

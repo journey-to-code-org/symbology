@@ -82,6 +82,14 @@ export function createService({ wasm, qr, store, fetch: fetcher = (...args) => g
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
     const db = store ?? d1Store(env.DB);
+    // Local testing only: sign in as a test account without an OAuth app. Off unless DEV_SIGN_IN
+    // is "true", which only .dev.vars sets; a deployed Worker never has it.
+    if (url.pathname === '/auth/dev/start' && request.method === 'GET') {
+      if (env.DEV_SIGN_IN !== 'true') return json(404, { error: 'Not found' });
+      const user = { id: `dev:${url.searchParams.get('as') || 'tester'}`, name: url.searchParams.get('as') || 'local tester' };
+      await db.upsertUser(user, new Date(now()).toISOString());
+      return backToSite(env, { session: await issueSession(env.SESSION_SECRET, user, now()) });
+    }
     const auth = url.pathname.match(/^\/auth\/(github|google)\/(start|callback)$/);
     if (auth && request.method === 'GET') return auth[2] === 'start' ? start(env, url, auth[1]) : callback(env, url, auth[1], request, db);
 

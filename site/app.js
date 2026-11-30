@@ -504,7 +504,8 @@ const AI_INPUTS = new Set(['ai-brief', 'ai-provider', 'ai-model', 'ai-key', 'ai-
 /** The hosted AI service (worker/), or '' when this deploy has none: then only own keys work. */
 const AI_SERVICE = (() => {
   const value = document.querySelector('meta[name="symbology-ai-service"]')?.content.trim() ?? '';
-  return /^https:\/\/[^\s"]+$/.test(value) ? value.replace(/\/+$/, '') : '';
+  // https, or a Worker running locally under `wrangler dev`.
+  return /^(https:\/\/[^\s"]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)\/?$/.test(value) ? value.replace(/\/+$/, '') : '';
 })();
 const AI_SESSION_KEY = 'symbology-ai-session';
 const AI_MODE_KEY = 'symbology-ai-mode';

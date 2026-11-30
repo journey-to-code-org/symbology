@@ -104,9 +104,31 @@ folder unless a step says otherwise.
 - **Shared addresses:** offices, universities and mobile carriers often put many people behind
   one address. They share the 3 a day. That is the trade for stopping new-account tricks.
 
-## Develop and test
+## Try it locally
+
+No Cloudflare account or OAuth app needed. Real designs need a real Claude key, and they cost
+money even locally.
+
+```sh
+cargo build --release --target wasm32-unknown-unknown          # repository root, once
+cp .dev.vars.example .dev.vars                                 # here; set ANTHROPIC_API_KEY
+npx wrangler d1 execute symbology-ai --local --file=schema.sql  # local database, once
+npx wrangler dev --port 8787
+```
+
+In a second terminal, from the repository root:
+
+```sh
+SYMBOLOGY_AI_SERVICE=http://localhost:8787 node js/scripts/serve.mjs
+```
+
+Open `http://localhost:8000/symbology/`. To sign in without an OAuth app, open
+`http://localhost:8787/auth/dev/start`, which returns you to the demo as a test account. Add
+`?as=name` to get a separate account; it still shares the household's 3, because it's the same
+address. The test sign-in only works when `.dev.vars` sets `DEV_SIGN_IN="true"`.
+
+## Test
 
 ```sh
 node --test test/*.test.js   # sign-in, sessions, the allowance and designs, against fakes
-npx wrangler dev             # a local Worker; needs a .dev.vars file with the secrets
 ```
