@@ -77,6 +77,38 @@
             <label class="field-label input-label" for="payload">YOUR CONTENT</label>
             <textarea id="payload" rows="2" maxlength="213" spellcheck="false">https://example.com/jane-doe?ref=card</textarea>
             <p id="format-hint" class="field-hint">A link or any text, up to 213 bytes. Under 58 bytes leaves room for a logo; shorter is sturdier.</p>
+            <details id="ai-panel" class="ai-panel">
+              <summary><span aria-hidden="true">✳</span> Describe it <span class="optional">(AI, optional)</span></summary>
+              <label class="field-label input-label" for="ai-brief">YOUR BRIEF</label>
+              <textarea id="ai-brief" rows="2" maxlength="1000" spellcheck="true" placeholder="Elegant navy and gold for a law firm's business card"></textarea>
+              <div class="ai-actions">
+                <button id="ai-surprise" class="text-button" type="button">Surprise me</button>
+                <button id="ai-design" class="button button-green ai-design" type="button">Design it <span aria-hidden="true">↗</span></button>
+              </div>
+              <p id="ai-status" class="field-hint ai-status" aria-live="polite"></p>
+              <button id="ai-undo" class="text-button" type="button" hidden>Undo AI design</button>
+              <details id="ai-settings" class="ai-settings">
+                <summary>Model and key</summary>
+                <div class="field-row">
+                  <label class="field-label">PROVIDER
+                    <select id="ai-provider">
+                      <option value="anthropic">Anthropic</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="openai-compatible">OpenAI-compatible</option>
+                    </select>
+                  </label>
+                  <label class="field-label">MODEL
+                    <input id="ai-model" type="text" spellcheck="false" autocomplete="off" value="claude-opus-5-5">
+                  </label>
+                </div>
+                <label class="field-label input-label" for="ai-key">API KEY</label>
+                <input id="ai-key" type="password" spellcheck="false" autocomplete="off" placeholder="Your own key">
+                <label class="field-label input-label" for="ai-base">BASE URL <span class="optional">(optional: a proxy, or required for OpenAI-compatible)</span></label>
+                <input id="ai-base" type="text" spellcheck="false" autocomplete="off" placeholder="https://your-proxy.example/v1">
+                <label class="check-label"><input id="ai-remember" type="checkbox"> Remember on this device</label>
+                <p class="field-hint">Your brief and content go straight from this page to the provider you pick, using your key. Nothing goes to us. Unless you tick Remember, the key is forgotten when you leave the page. The design is drawn here and checked before you can download it.</p>
+              </details>
+            </details>
             <fieldset id="qr-style" class="style-group">
               <legend class="visually-hidden">QR code style</legend>
               <div class="field-row">

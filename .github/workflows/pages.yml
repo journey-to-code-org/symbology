@@ -26,6 +26,8 @@ jobs:
           cp -R site/. _site/
           cp js/qr.js _site/assets/qr.js
           cp js/style.js _site/assets/style.js
+          cp js/ai.js _site/assets/ai.js
+          cp js/schema.js _site/assets/schema.js
           cp target/wasm32-unknown-unknown/release/symbology.wasm _site/assets/symbology.wasm
           # Version every asset URL with the commit, so browsers never pair a new page with old
           # cached scripts or styles (Pages caches each file for 10 minutes).
