@@ -112,7 +112,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, textarea:focus-visi
 .topbar nav a:hover, footer a:hover { color: var(--accent); }
 .topbar .source-link { padding: 10px 14px; border: 1px solid var(--line); border-radius: 5px; }
 
-main { overflow: hidden; }
+main { overflow: clip; } /* clip, not hidden: hidden would stop the Studio preview sticking */
 .hero { position: relative; min-height: 570px; padding: 104px 10% 76px; display: grid; grid-template-columns: 1.05fr .95fr; align-items: center; gap: 6%; }
 .eyebrow { margin: 0 0 19px; color: var(--body); font: 500 10px var(--mono); letter-spacing: 1.5px; }
 .live-dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--ok-bg); }
@@ -150,7 +150,7 @@ h1 span { color: var(--dim); }
 .section-heading .eyebrow { margin-bottom: 11px; }
 h2 { margin-bottom: 0; font: 600 clamp(27px, 3.4vw, 40px)/1.1 var(--display); letter-spacing: -1.7px; }
 .section-heading > p { max-width: 335px; margin-bottom: 2px; color: var(--muted); font-size: 12px; line-height: 1.7; }
-.tool-card { display: grid; grid-template-columns: .8fr 1.2fr; min-height: 330px; overflow: hidden; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
+.tool-card { display: grid; grid-template-columns: .8fr 1.2fr; min-height: 330px; overflow: clip; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
 .tool-controls { padding: 29px; }
 .field-label, .preview-top, .preview-bottom, .result-label { color: var(--muted); font: 9px var(--mono); letter-spacing: 1px; }
 .tool-controls select, .tool-controls textarea { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); background: var(--surface-2); font-size: 13px; }
@@ -223,12 +223,16 @@ h2 { margin-bottom: 0; font: 600 clamp(27px, 3.4vw, 40px)/1.1 var(--display); le
 .style-badge.is-ok { color: var(--ok-ink) !important; background: var(--ok-bg); }
 .style-badge.is-bad { color: var(--bad-ink) !important; background: var(--bad-bg); }
 .styler .preview svg { max-height: 300px; background: transparent; }
+/* The Studio's form is long: its preview sits at the top and follows the form as it scrolls. */
+.styler .preview-panel { display: block; }
+.preview-stick { position: sticky; top: 22px; display: flex; flex-direction: column; gap: 12px; }
+.preview-stick .preview { min-height: 300px; }
 .style-notes { margin: 0 0 10px; padding: 0 0 0 16px; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .style-notes li.is-error { color: var(--error); }
 .style-notes:empty { display: none; }
 .code-sample { margin-top: 14px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 12px; }
 .code-sample summary { cursor: pointer; font-weight: 700; }
-.code-sample pre { margin: 14px 0; padding: 14px; overflow-x: auto; border-radius: 5px; color: var(--code-ink); background: var(--ink); font: 11px/1.6 var(--mono); }
+.code-sample pre { margin: 14px 0; padding: 14px; overflow-x: auto; border-radius: 5px; color: var(--code-ink); background: var(--code-bg); font: 11px/1.6 var(--mono); }
 .code-sample p { margin: 0; color: var(--muted); line-height: 1.6; }
 .code-sample p code { font: 11px var(--mono); color: var(--ink); }
 .code-sample a { font-weight: 700; color: var(--accent-ink); }
