@@ -2,7 +2,8 @@
 import { loadQr } from './assets/qr.js?v=__BUILD__';
 import { styledQr } from './assets/style.js?v=__BUILD__';
 import { compressImage, formatBytes } from './compress.js?v=__BUILD__';
-import { heroQr, heroBarcode, makeEgg, pickEgg } from './art.js?v=__BUILD__';
+import { heroQrEgg, heroBarcodeEgg } from './art.js?v=__BUILD__';
+import { eggFromScan } from './eggs.js?v=__BUILD__';
 
 const $ = (selector) => document.querySelector(selector);
 const elements = {
@@ -26,6 +27,9 @@ const elements = {
   scanResult: $('#scan-result'),
   resultType: $('#result-type'),
   resultData: $('#result-data'),
+  resultEgg: $('#result-egg'),
+  resultEggName: $('#result-egg-name'),
+  resultEggLink: $('#result-egg-link'),
   copyResult: $('#copy-result'),
 };
 
@@ -107,6 +111,14 @@ function showResult(result) {
   elements.scanResult.hidden = false;
   elements.scanEmpty.hidden = true;
   elements.scanStatus.textContent = 'Code found';
+  // Scanned one of the hero's codes? Reveal its easter egg.
+  const egg = eggFromScan(currentResult);
+  elements.resultEgg.hidden = !egg;
+  if (egg) {
+    elements.resultEggName.textContent = egg.name;
+    elements.resultEggLink.href = egg.url;
+    elements.scanStatus.textContent = 'You found an easter egg';
+  }
 }
 
 function scanCanvas() {
@@ -381,58 +393,13 @@ systemDark.addEventListener('change', (event) => {
 });
 setTheme(currentTheme(), false);
 
-// ---------------------------------------------------------------------------
-// Easter eggs: hidden in the header. Opening one draws a random egg's code, checked before it
-// shows. Each code links to its own page on this site.
-// ---------------------------------------------------------------------------
-
-let eggShown;
-const eggPopover = $('#egg-popover');
-const eggTrigger = $('#egg-trigger');
-const eggElements = { art: $('#egg-art'), name: $('#egg-name'), note: $('#egg-note'), next: $('#egg-next') };
-
-function showEgg(egg) {
-  try {
-    const { svg } = makeEgg(api, egg);
-    eggElements.art.innerHTML = svg;
-    eggElements.art.setAttribute('aria-label', `${egg.name}: scan to open its page`);
-    eggElements.name.textContent = egg.name;
-    eggElements.note.textContent = egg.note;
-    eggShown = egg;
-    eggElements.next.disabled = false;
-  } catch (error) {
-    eggElements.name.textContent = 'That egg could not be drawn';
-    eggElements.note.textContent = error.message;
-  }
-}
-
-function openEgg() {
-  showEgg(pickEgg(eggShown));
-  eggPopover.hidden = false;
-  eggTrigger.setAttribute('aria-expanded', 'true');
-  $('#egg-close').focus();
-}
-
-function closeEgg() {
-  eggPopover.hidden = true;
-  eggTrigger.setAttribute('aria-expanded', 'false');
-  eggTrigger.focus();
-}
-
-eggTrigger.addEventListener('click', openEgg);
-$('#egg-close').addEventListener('click', closeEgg);
-eggElements.next.addEventListener('click', () => showEgg(pickEgg(eggShown)));
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !eggPopover.hidden) closeEgg();
-});
-
 async function initialize() {
   try {
     const wasmUrl = new URL('./assets/symbology.wasm?v=__BUILD__', import.meta.url);
     api = await loadQr(wasmUrl);
-    heroQr(api, $('#hero-qr'));
-    heroBarcode(api, $('#hero-bar'));
-    eggTrigger.disabled = false;
+    // The hero cards are the easter eggs: a fresh random pair on every load.
+    const qrEgg = heroQrEgg(api, $('#hero-qr'));
+    heroBarcodeEgg(api, $('#hero-bar'), qrEgg);
     elements.preview.replaceChildren();
     elements.previewSize.textContent = 'Ready when you are';
     elements.generate.disabled = false;
