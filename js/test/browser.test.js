@@ -158,20 +158,26 @@ test('linear barcodes encode, scan, and render in the browser', { skip: !chrome 
   assert.match(result.svg, /viewBox="0 0 117 60"/);
 });
 
+/** Wait for the studio to finish checking and pass. */
+const studioOk = (page) => page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-ok') && document.querySelector('#style-preview svg'));
+
 test('static demo generates codes and scans an uploaded image', { skip: !chrome && 'no Chrome' }, async () => {
   const page = await browser.newPage();
   await page.goto(`${base}/symbology/`);
-  await page.waitForSelector('#preview svg');
+  await studioOk(page);
   await page.locator('#format').selectOption('ean13');
+  await page.waitForFunction(() => document.querySelector('#preview-type')?.textContent === 'EAN-13');
   await page.locator('#payload').fill('400638133393');
-  await page.locator('#generate').click();
-  await page.waitForFunction(() => document.querySelector('#preview-type')?.textContent === 'EAN13');
-  assert.match(await page.locator('#preview').innerHTML(), /<svg/);
+  await studioOk(page);
+  assert.match(await page.locator('#style-preview').innerHTML(), /<svg/);
+  assert.equal(await page.locator('#qr-style').isVisible(), false, 'QR controls hide for a barcode');
+  assert.equal(await page.locator('#bar-style').isVisible(), true);
 
   await page.locator('#format').selectOption('qr');
   await page.locator('#payload').fill('symbology demo scan');
-  await page.locator('#generate').click();
-  const svgMarkup = await page.locator('#preview').innerHTML();
+  await page.waitForFunction(() => document.querySelector('#style-preview svg')?.getAttribute('aria-label') === 'QR code for symbology demo scan');
+  await studioOk(page);
+  const svgMarkup = await page.locator('#style-preview').innerHTML();
   const imageSvg = svgMarkup.replace('<svg ', '<svg width="420" height="420" ');
   await page.locator('#image-file').setInputFiles({
     name: 'demo.svg',
@@ -187,7 +193,7 @@ test('static demo designs a business-card code with a logo, and refuses an unsca
   const page = await browser.newPage();
   await page.goto(`${base}/symbology/`);
   await page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-ok'));
-  await page.locator('#style-url').fill('https://nu-finish.com?ref=businesscard');
+  await page.locator('#payload').fill('https://nu-finish.com?ref=businesscard');
   await page.locator('#style-preset').selectOption('liquid');
   await page.locator('#style-logo').setInputFiles({
     name: 'logo.svg',
@@ -277,6 +283,162 @@ test('the demo compresses an oversized photo under the limit instead of refusing
   assert.equal(await page.locator('#style-download').isEnabled(), true);
 });
 
+test('the demo downloads a PNG, and a Canva kit: the code without an image inside, and the logo on its own sheet', { skip: !chrome && 'no Chrome' }, async () => {
+  const page = await browser.newPage({ acceptDownloads: true });
+  await page.goto(`${base}/symbology/`);
+  await page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-ok'));
+  assert.equal(await page.locator('#style-download-canva').isVisible(), false, 'no kit without a logo');
+  await page.locator('#style-logo').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(LOGO_SVG) });
+  await page.locator('#style-frame-text').fill('Scan me');
+  await page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-ok') && document.querySelector('#style-preview svg image'));
+  await page.waitForFunction(() => !document.querySelector('#style-download-canva').disabled);
+  assert.equal(await page.locator('#style-canva-hint').isVisible(), true);
+
+  const read = async (download) => new Uint8Array(readFileSync(await download.path()));
+  const [png] = await Promise.all([page.waitForEvent('download'), page.locator('#style-download-png').click()]);
+  assert.equal(png.suggestedFilename(), 'symbology-qr.png');
+
+  const downloads = [];
+  page.on('download', (download) => downloads.push(download));
+  await page.locator('#style-download-canva').click();
+  for (let i = 0; downloads.length < 2 && i < 50; i++) await page.waitForTimeout(100);
+  const names = downloads.map((download) => download.suggestedFilename()).sort();
+  assert.deepEqual(names, ['symbology-qr-canva.svg', 'symbology-qr-logo.png']);
+  const kitSvg = new TextDecoder().decode(await read(downloads.find((d) => d.suggestedFilename().endsWith('.svg'))));
+  assert.doesNotMatch(kitSvg, /<image |data:/, 'no image inside, so Canva opens it');
+
+  // The PNG still scans; the logo sheet has the code's shape, is clear outside the logo and filled
+  // where the logo sits, so the two line up when given the same size and position.
+  const pngBytes = Array.from(await read(png));
+  const sheetBytes = Array.from(await read(downloads.find((d) => d.suggestedFilename().endsWith('.png'))));
+  const result = await page.evaluate(async ({ pngBytes, sheetBytes, kitSvg }) => {
+    const paint = async (bytes, type) => {
+      const image = new Image();
+      image.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type }));
+      await image.decode();
+      const canvas = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight });
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
+    };
+    const card = await paint(pngBytes, 'image/png');
+    const sheet = await paint(sheetBytes, 'image/png');
+    const [, w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(kitSvg).map(Number);
+    const width = 600;
+    const height = Math.round((width * card.height) / card.width);
+    const small = Object.assign(document.createElement('canvas'), { width, height });
+    const image = new Image();
+    image.src = URL.createObjectURL(new Blob([new Uint8Array(pngBytes)], { type: 'image/png' }));
+    await image.decode();
+    const context = small.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+    const { data } = context.getImageData(0, 0, width, height);
+    const luma = new Uint8Array(width * height);
+    for (let i = 0; i < luma.length; i++) luma[i] = (data[i * 4] * 299 + data[i * 4 + 1] * 587 + data[i * 4 + 2] * 114) / 1000;
+    const { loadQr } = await import('/assets/qr.js');
+    const decoded = (await loadQr(await fetch('/assets/symbology.wasm'))).decodeText({ width, height, luma });
+    const alpha = (x, y) => sheet.data[(Math.round(y) * sheet.width + Math.round(x)) * 4 + 3];
+    const scale = sheet.width / w;
+    // The symbol fills the square above the frame band, and the logo sits at its centre.
+    const centre = [w / 2, w / 2];
+    return {
+      decoded,
+      card: [card.width, card.height],
+      sheet: [sheet.width, sheet.height],
+      ratio: w / h,
+      corner: alpha(2, 2),
+      centre: alpha(centre[0] * scale, centre[1] * scale),
+    };
+  }, { pngBytes, sheetBytes, kitSvg });
+  assert.equal(result.decoded, 'https://example.com/jane-doe?ref=card');
+  assert.deepEqual(result.sheet, result.card, 'the logo sheet is the size of the PNG');
+  assert.ok(Math.abs(result.card[0] / result.card[1] - result.ratio) < 0.01, 'and the shape of the SVG');
+  assert.equal(result.corner, 0, 'clear outside the logo');
+  assert.equal(result.centre, 255, 'filled where the logo sits');
+});
+
+test('the studio styles every barcode format, reads it back, and downloads it as SVG and PNG', { skip: !chrome && 'no Chrome' }, async () => {
+  const page = await browser.newPage({ acceptDownloads: true });
+  await page.goto(`${base}/symbology/`);
+  await studioOk(page);
+  const shapes = ['square', 'rounded', 'pill', 'skyline', 'wave'];
+  for (const [i, [format, data, expected]] of [['code128', 'TICKET-42', 'TICKET-42'], ['code39', 'HELLO-39', 'HELLO-39'], ['ean13', '400638133393', '4006381333931']].entries()) {
+    await page.locator('#format').selectOption(format);
+    await page.locator('#payload').fill(data);
+    for (const shape of shapes) {
+      await page.locator('#bar-shape').selectOption(shape);
+      await page.waitForFunction((label) => document.querySelector('#style-preview svg')?.getAttribute('aria-label')?.endsWith(label), data);
+      await studioOk(page);
+      // Paint the preview at a whole 4 px a module and read it with the page's own frame scanner.
+      // (Its EAN-13 reader misses fractional scales, styled or plain, so the scale is kept whole.)
+      const preview = await page.locator('#style-preview').innerHTML();
+      const modules = Number(/viewBox="0 0 ([\d.]+)/.exec(preview)[1]);
+      const markup = preview.replace('<svg ', `<svg width="${modules * 4}" `);
+      const read = await page.evaluate(async (svg) => {
+        const image = new Image();
+        image.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+        await image.decode();
+        const canvas = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight });
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+        const luma = new Uint8Array(canvas.width * canvas.height);
+        for (let p = 0; p < luma.length; p++) luma[p] = (data[p * 4] * 299 + data[p * 4 + 1] * 587 + data[p * 4 + 2] * 114) / 1000;
+        const { loadQr } = await import('/assets/qr.js');
+        const result = (await loadQr(await fetch('/assets/symbology.wasm'))).scanFrame({ width: canvas.width, height: canvas.height, luma });
+        return { type: result.type, data: result.data };
+      }, markup);
+      assert.deepEqual(read, { type: format, data: expected }, `${format} ${shape}`);
+    }
+    if (i === 0) {
+      // A gradient, a custom caption, then no caption.
+      await page.locator('#bar-fade').evaluate((input) => { input.value = '#8d2d5a'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+      await page.locator('#bar-caption').fill('ADMIT ONE');
+      await studioOk(page);
+      await page.waitForFunction(() => /linearGradient/.test(document.querySelector('#style-preview').innerHTML) && /ADMIT ONE/.test(document.querySelector('#style-preview').innerHTML));
+      await page.locator('#bar-no-caption').check();
+      await page.waitForFunction(() => !/<text/.test(document.querySelector('#style-preview').innerHTML));
+      assert.equal(await page.locator('#style-download-canva').isVisible(), false, 'no Canva kit for a barcode');
+      const [svg] = await Promise.all([page.waitForEvent('download'), page.locator('#style-download').click()]);
+      assert.equal(svg.suggestedFilename(), 'symbology-code128.svg');
+      const [png] = await Promise.all([page.waitForEvent('download'), page.locator('#style-download-png').click()]);
+      assert.equal(png.suggestedFilename(), 'symbology-code128.png');
+      await page.locator('#bar-no-caption').uncheck();
+    }
+  }
+  // Content typed for one format is kept when switching away and back.
+  await page.locator('#format').selectOption('qr');
+  assert.equal(await page.locator('#payload').inputValue(), 'https://example.com/jane-doe?ref=card');
+  await page.locator('#format').selectOption('code128');
+  assert.equal(await page.locator('#payload').inputValue(), 'TICKET-42');
+  // A bad EAN-13 is refused in plain words, and nothing can be downloaded.
+  await page.locator('#format').selectOption('ean13');
+  await page.locator('#payload').fill('12345');
+  await page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-bad'));
+  assert.match(await page.locator('#style-notes').textContent(), /EAN-13 takes 12 digits/);
+  assert.equal(await page.locator('#style-download').isEnabled(), false);
+});
+
+test('the demo re-encodes a WebP logo, which Canva cannot open inside an SVG', { skip: !chrome && 'no Chrome' }, async () => {
+  const page = await browser.newPage();
+  await page.goto(`${base}/symbology/`);
+  await page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-ok'));
+  const webp = await page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#c00';
+    context.fillRect(8, 8, 48, 48);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp'));
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  });
+  await page.locator('#style-logo').setInputFiles({ name: 'logo.webp', mimeType: 'image/webp', buffer: Buffer.from(webp) });
+  await page.locator('#style-preview svg image').waitFor({ timeout: 15000 });
+  const href = await page.locator('#style-preview svg image').getAttribute('href');
+  assert.match(href, /^data:image\/png;base64,/);
+});
+
 test('the demo has dark mode that follows the system, can be overridden, and remembers the choice', { skip: !chrome && 'no Chrome' }, async () => {
   const context = await browser.newContext({ colorScheme: 'dark' });
   const page = await context.newPage();
@@ -355,6 +517,19 @@ test("the demo's scanner reveals the egg when it reads a hero card", { skip: !ch
   assert.equal(await page.locator('#result-egg-name').textContent(), egg.name);
   assert.equal(await page.locator('#result-egg-link').getAttribute('href'), egg.url);
   assert.match(await page.locator('#scan-status').textContent(), /easter egg/);
+});
+
+test('every egg page shows its own code, and the code scans back to that page', { skip: !chrome && 'no Chrome' }, async () => {
+  const { EGGS } = await import('../../site/eggs.js');
+  const page = await browser.newPage();
+  for (const egg of EGGS) {
+    await page.goto(`${base}/symbology/egg/${egg.slug}/`);
+    const code = page.locator('main .code svg');
+    assert.equal(await code.isVisible(), true, `${egg.slug}: a code on the page`);
+    const box = await code.boundingBox();
+    assert.ok(box.width >= 150, `${egg.slug}: big enough to scan from a screen (${box.width} px)`);
+    assert.equal(await decodeInPage(page, await code.evaluate((svg) => svg.outerHTML)), egg.url, egg.slug);
+  }
 });
 
 test('every hero egg is a code that scans', async () => {

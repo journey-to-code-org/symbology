@@ -2,3 +2,4 @@ node_modules/
 /dist/
 /symbology.wasm
 /style.schema.json
+/barcode-style.schema.json

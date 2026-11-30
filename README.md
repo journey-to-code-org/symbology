@@ -144,7 +144,34 @@ const { svg, report } = styledQr(qr, 'https://example.org/jane', {
 [`examples/nu-finish/`](./examples/nu-finish/) is a complete worked example:
 a business-card code for a body shop with a spray-gun logo in its brand
 colours, proofed in Chrome. Try it in the browser with the
-[demo's Business card section](https://journey-to-code-org.github.io/symbology/#style).
+[demo's Studio](https://journey-to-code-org.github.io/symbology/#make).
+
+`styledQr()` also returns `parts`: the same code with the logo area left as its
+blank plate (`parts.svg`), and where the logo goes (`parts.logo`). Canva refuses
+an SVG with an SVG or WebP image inside it, so the demo's **Canva kit** download
+uses `parts` to hand over the code and the logo as two files that line up.
+
+### Styled barcodes
+
+`styledBarcode()` draws Code 128, Code 39 and EAN-13 with shaped bars, a colour
+or gradient, and a caption, and reads the drawing back across the bars before
+returning it, like `styledQr()`:
+
+```js
+import { styledBarcode } from '@journey-to-code/symbology/style';
+
+const { svg, report } = styledBarcode(qr, 'code128', 'TICKET-42', {
+  bars: 'pill',          // square, rounded, pill, skyline or wave
+  colors: { bars: { type: 'linear', stops: ['#0b2545', '#8d2d5a'] }, background: '#ffffff' },
+  height: 50,            // bar height in modules, 20 to 120
+  caption: 'ADMIT ONE',  // null (default) shows the encoded data; false shows none
+});
+// report: { ok, errors, warnings, data, width, score, checks, print: { minWidthMm } }
+```
+
+Skyline and wave bars move the bar ends but keep a band where every bar is
+whole, and the read-back runs along lines across that band. EAN-13 from 12
+digits gets its check digit, and `report.data` and the default caption show it.
 
 ### Designing with a language model
 
@@ -164,12 +191,16 @@ const { svg, style, report } = await designer.generate({
   prompt: 'Elegant navy and gold for a law firm business card',
   logo: { svg: logoMarkup },   // yours always wins; or drawLogo: true for a simple model-drawn mark
 });
+
+// Barcodes too: format is code128, code39 or ean13 (no logo). The result is read back across the bars.
+const ticket = await designer.generate({ format: 'code128', data: 'TICKET-42', prompt: 'a neon festival wristband' });
 ```
 
 Keep keys on a server; in a browser, set `baseUrl` to your own proxy. If you
 make your own model calls, `toolDefinitions` (Anthropic, OpenAI, plain JSON
 Schema) and `style.schema.json` describe the style object, and
-`styledQr()` does the checking.
+`styledQr()` does the checking. For barcodes, the same comes as
+`barcodeToolDefinitions`, `barcode-style.schema.json` and `styledBarcode()`.
 
 An MCP server ships as `symbology-mcp`. With it, Claude Desktop, Cursor,
 Cline and other MCP clients can design codes with their own model, and no
@@ -179,7 +210,8 @@ key reaches this package:
 { "mcpServers": { "symbology": { "command": "npx", "args": ["-y", "-p", "@journey-to-code/symbology", "symbology-mcp"] } } }
 ```
 
-It provides `design_qr`, `list_presets` and `describe_style_schema`. It
+It provides `design_qr`, `design_barcode` (Code 128, Code 39, EAN-13),
+`list_presets` and `describe_style_schema`. It
 accepts both stateless 2026-07-28 requests and the older `initialize`
 handshake.
 
@@ -241,8 +273,8 @@ CI runs formatting, clippy, both test configurations, both WebAssembly builds, a
 
 ## Try the browser demo
 
-The static demo in [`site/`](./site/) generates QR and linear codes, exports SVG,
-and scans uploaded images or camera frames entirely in the browser. The image
+The static demo in [`site/`](./site/) designs QR and linear codes, exports SVG
+and PNG, and scans uploaded images or camera frames entirely in the browser. The image
 data stays on your device.
 
 To preview it locally, build the WebAssembly module, copy it into the ignored
@@ -256,10 +288,12 @@ cp js/qr.js js/style.js site/assets/
 python -m http.server 8000
 ```
 
-The demo's **Business card** section designs styled codes: choose a preset,
-module and eye shapes, colours, a logo upload and a call to action. A badge
-shows whether the code scans, its level and version, and the smallest safe
-print size. Download stays disabled until the design verifies.
+The demo's **Studio** designs every format in one place. For a QR code: a
+preset, module and eye shapes, colours, a logo upload and a call to action. For
+Code 128, Code 39 and EAN-13: bar shape, height, a colour or gradient and a
+caption. A badge shows whether the code scans and the smallest safe print size.
+Downloads (SVG, PNG, and a Canva kit for a QR code with a logo) stay disabled
+until the design verifies.
 
 Open `http://localhost:8000/site/`. GitHub Pages deployment is handled by
 `.github/workflows/pages.yml` on pushes to `main`.

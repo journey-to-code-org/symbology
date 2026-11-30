@@ -1,4 +1,4 @@
-import type { Layout, Level, LogoBudget, Qr } from './qr.js';
+import type { Layout, Level, LinearCode, LogoBudget, Qr } from './qr.js';
 
 export type ModuleShape = 'square' | 'dot' | 'rounded' | 'diamond' | 'squircle' | 'liquid' | 'bars-vertical' | 'bars-horizontal';
 export type EyeFrame = 'square' | 'rounded' | 'circle' | 'leaf';
@@ -63,9 +63,23 @@ export interface StyleReport {
   print?: { widthModules: number; minWidthMm: number };
 }
 
+export interface StyledParts {
+  svg: string;
+  /** The viewBox size. */
+  width: number;
+  height: number;
+  /** The logo's data URI and square box in viewBox units, or null without a logo. */
+  logo: { href: string; shape: 'circle' | 'square'; x: number; y: number; size: number } | null;
+}
+
 export interface StyledResult {
   /** The SVG, or null when `report.ok` is false. */
   svg: string | null;
+  /**
+   * The code split for editors that refuse an SVG with an image inside (Canva): `svg` leaves the
+   * logo area as its blank plate; `logo` says what goes there, in viewBox units. Null when `svg` is.
+   */
+  parts: StyledParts | null;
   report: StyleReport;
   layout: Layout | null;
   /** The normalized style, or null when it was invalid. */
@@ -89,3 +103,51 @@ export function checkUrl(data: string | Uint8Array): { bytes: number; warnings: 
 export function parseColor(value: string): [number, number, number] | null;
 export function luminance(rgb: [number, number, number]): number;
 export function contrast(a: [number, number, number], b: [number, number, number]): number;
+
+export type BarShape = 'square' | 'rounded' | 'pill' | 'skyline' | 'wave';
+export type StyledBarcodeFormat = 'code128' | 'code39' | 'ean13';
+
+export interface BarcodeStyle {
+  /** Bar shape. skyline and wave move bar ends but keep a band where every bar is whole. Default square. */
+  bars?: BarShape;
+  /** Bars: a colour or gradient, darker than the solid background. */
+  colors?: { bars?: Paint; background?: Color };
+  /** Bar height in modules, 20 to 120. Default 50. */
+  height?: number;
+  /** Text under the bars: null (default) for the encoded data, false for none. At most 40 characters. */
+  caption?: string | false | null;
+  /** Lowest contrast accepted between each bar colour and the background, 3 to 21. Default 4. */
+  minContrast?: number;
+  title?: string;
+}
+
+export interface BarcodeReport {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  score: number;
+  checks: Check[];
+  format?: StyledBarcodeFormat;
+  /** What a scanner returns: for EAN-13 from 12 digits, with the check digit. */
+  data?: string;
+  width?: number;
+  contrast?: number;
+  verified?: boolean;
+  print?: { widthModules: number; minWidthMm: number };
+}
+
+export interface StyledBarcodeResult {
+  /** The SVG, or null when `report.ok` is false. */
+  svg: string | null;
+  report: BarcodeReport;
+  code: LinearCode | null;
+  style: object | null;
+}
+
+export const BAR_SHAPES: readonly BarShape[];
+export const BARCODE_FORMATS: readonly StyledBarcodeFormat[];
+export const BAR_MODULE_MM: number;
+
+/** Draw `data` as a styled barcode and read it back across the bars before returning it. */
+export function styledBarcode(qr: Qr, format: StyledBarcodeFormat, data: string | Uint8Array, style?: BarcodeStyle, options?: { verify?: boolean }): StyledBarcodeResult;
+export function normalizeBarcodeStyle(style?: BarcodeStyle): { style: object | null; errors: string[]; warnings: string[] };
