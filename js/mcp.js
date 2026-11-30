@@ -14,7 +14,7 @@ import { styledBarcode, styledQr, BARCODE_FORMATS, PRESETS } from './style.js';
 
 const MODERN = ['2026-07-28'];
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-const SERVER_INFO = { name: 'symbology', title: 'Symbology code designer', version: '0.3.1' };
+const SERVER_INFO = { name: 'symbology', title: 'Symbology code designer', version: '0.4.0' };
 const INSTRUCTIONS =
   'Design scannable, branded QR codes for URLs with design_qr, and styled barcodes (Code 128, Code 39, EAN-13) with design_barcode. ' +
   'Call describe_style_schema (kind qr or barcode) or list_presets first if unsure. ' +

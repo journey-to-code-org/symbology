@@ -4,6 +4,54 @@ Notable changes to Symbology are documented here.
 
 ## Unreleased
 
+## 0.4.0 - 2026-11-29
+
+### Added
+
+- `styledBarcode()` in `@journey-to-code/symbology/style` draws Code 128,
+  Code 39 and EAN-13 with square, rounded, pill, skyline or wave bars, a
+  colour or gradient, a bar height and a caption. Each drawing is read back
+  along several lines across the bars before it is returned. Also exports
+  `normalizeBarcodeStyle`, `BAR_SHAPES`, `BARCODE_FORMATS` and
+  `BAR_MODULE_MM`.
+- `styledQr()` returns `parts`: the code with its logo area left as a blank
+  plate, and where the logo goes. Editors that refuse an image inside an
+  SVG, such as Canva, can take the two separately.
+- The AI designer takes `format` (`qr`, `code128`, `code39` or `ean13`) and
+  designs barcodes with a barcode prompt and schema. It also exports
+  `barcodeToolDefinitions`, `barcodeStyleSchema` and `FORMATS`, and the
+  package ships `barcode-style.schema.json`.
+- The MCP server adds a `design_barcode` tool, and `describe_style_schema`
+  takes `kind: "barcode"`.
+- The demo site has one Studio for every format, replacing the separate
+  generator and Business card sections. It previews live, verifies every
+  design, and downloads SVG, PNG, and a Canva kit (the code and its logo as
+  two files that line up) for QR codes with a logo.
+- The demo site has a dark mode that follows the system and remembers a
+  choice.
+- The hero cards are easter eggs: a random styled QR code and barcode on
+  each load. Each egg's QR opens its own page, which shows that code.
+
+### Changed
+
+- The demo compresses an oversized logo until it fits, instead of refusing
+  it. Logos are re-encoded as PNG, then JPEG, never WebP, which Canva cannot
+  open inside an SVG.
+- `styledQr()` no longer warns about payload length for logo room when the
+  code has no logo.
+- The MCP server's title is now "Symbology code designer".
+
+### Fixed
+
+- The demo's hero code and easter eggs pointed at a domain that was never
+  set up; they now open real pages on the site.
+- The hero cards fit their codes, with padding beneath them.
+
+### Unchanged
+
+- The Rust crate's code is the same as in 0.3.1; its version moves with the
+  npm package.
+
 ## 0.3.1 - 2026-11-29
 
 ### Added

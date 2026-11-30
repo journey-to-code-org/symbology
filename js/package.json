@@ -1,6 +1,6 @@
 {
   "name": "@journey-to-code/symbology",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Dependency-free QR and linear barcode encoding and decoding in Rust, JavaScript, and a Zubra web component",
   "type": "module",
   "license": "MIT",
