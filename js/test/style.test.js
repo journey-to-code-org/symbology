@@ -50,6 +50,25 @@ test('every preset reads back, with and without a logo and frame', () => {
   }
 });
 
+test('parts split the logo out for editors that refuse an image inside an SVG', () => {
+  const { svg, parts } = styledQr(qr, URL_, { logo: { svg: LOGO, shape: 'circle' }, frame: { text: 'SCAN ME' } });
+  assert.match(svg, /<image /);
+  assert.doesNotMatch(parts.svg, /<image |clip-path|data:/, 'no image, so Canva opens it');
+  const withoutImage = svg.replace(/<clipPath id="symbology-logo-clip">.*?<\/clipPath>/, '').replace('<defs></defs>', '').replace(/<image [^>]*\/>/, '');
+  assert.ok(parts.svg === withoutImage, 'the same drawing, minus the image (the plate stays as the blank logo area)');
+  const viewBox = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(parts.svg).slice(1).map(Number);
+  assert.deepEqual([parts.width, parts.height], viewBox);
+  const image = /<image href="([^"]+)" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"/.exec(svg);
+  assert.equal(parts.logo.href, image[1]);
+  assert.equal(parts.logo.shape, 'circle');
+  for (const [key, value] of [['x', image[2]], ['y', image[3]], ['size', image[4]]]) assert.ok(Math.abs(parts.logo[key] - Number(value)) < 0.01, key);
+
+  const plain = styledQr(qr, URL_, {});
+  assert.equal(plain.parts.svg, plain.svg);
+  assert.equal(plain.parts.logo, null);
+  assert.equal(styledQr(qr, URL_, { colors: { foreground: '#eeeeee' } }).parts, null);
+});
+
 test('every module shape at its smallest scale, and every eye, reads with a logo', () => {
   for (const shape of MODULE_SHAPES) {
     const { report } = styledQr(qr, URL_, { modules: { shape, scale: 0.7 }, logo: { svg: LOGO } });

@@ -242,6 +242,9 @@ const styleInputs = {
   notes: $('#style-notes'),
   summary: $('#style-summary'),
   download: $('#style-download'),
+  downloadPng: $('#style-download-png'),
+  downloadCanva: $('#style-download-canva'),
+  canvaHint: $('#style-canva-hint'),
 };
 
 const MAX_LOGO_FILE = 150_000;
@@ -255,6 +258,9 @@ const PRESET_COLOURS = {
 };
 let styleLogo = null;
 let styleSvg = '';
+let styleParts = null;
+/** Width of the PNG downloads, in pixels: about 1500 dpi on a 4 cm business-card code. */
+const PNG_WIDTH = 2400;
 let styleTimer;
 
 function readStyle() {
@@ -283,8 +289,9 @@ function note(text, isError) {
 
 function renderStyled() {
   if (!api) return;
-  const { svg, report } = styledQr(api, styleInputs.url.value.trim(), readStyle());
+  const { svg, parts, report } = styledQr(api, styleInputs.url.value.trim(), readStyle());
   styleSvg = svg ?? '';
+  styleParts = parts;
   styleInputs.notes.replaceChildren(...report.errors.map((text) => note(text, true)), ...report.warnings.map((text) => note(text, false)));
   styleInputs.badge.classList.toggle('is-ok', report.ok);
   styleInputs.badge.classList.toggle('is-bad', !report.ok);
@@ -297,7 +304,9 @@ function renderStyled() {
     styleInputs.badge.textContent = '✕ WILL NOT SCAN';
     styleInputs.summary.textContent = 'Fix the notes above to download';
   }
-  styleInputs.download.disabled = !report.ok;
+  styleInputs.download.disabled = styleInputs.downloadPng.disabled = styleInputs.downloadCanva.disabled = !report.ok;
+  const kit = Boolean(styleLogo);
+  styleInputs.downloadCanva.hidden = styleInputs.canvaHint.hidden = !kit;
 }
 
 function scheduleStyled() {
@@ -344,15 +353,81 @@ function clearLogo() {
   scheduleStyled();
 }
 
-function downloadStyled() {
-  if (!styleSvg) return;
-  const url = URL.createObjectURL(new Blob([styleSvg], { type: 'image/svg+xml;charset=utf-8' }));
+function saveFile(blob, name) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'symbology-business-card.svg';
+  link.download = name;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+function loadImage(src) {
+  const image = new Image();
+  image.src = src;
+  return image.decode().then(() => image);
+}
+
+/** A canvas PNG_WIDTH wide with the same shape as the drawing (`width` x `height` in viewBox units). */
+function sheet(width, height) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: PNG_WIDTH, height: Math.round((PNG_WIDTH * height) / width) });
+  return { canvas, context: canvas.getContext('2d'), scale: PNG_WIDTH / width };
+}
+
+const toPng = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+
+async function svgToPng(markup, width, height) {
+  const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
+  try {
+    const image = await loadImage(url);
+    const { canvas, context } = sheet(width, height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return toPng(canvas);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** The logo alone on a transparent sheet the size of the code, placed and clipped as the SVG does. */
+async function logoSheet({ width, height, logo }) {
+  const image = await loadImage(logo.href);
+  const { canvas, context, scale } = sheet(width, height);
+  const [x, y, size] = [logo.x * scale, logo.y * scale, logo.size * scale];
+  if (logo.shape === 'circle') {
+    context.beginPath();
+    context.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+    context.clip();
+  }
+  // preserveAspectRatio="xMidYMid meet": fit inside the box, centred.
+  const natural = [image.naturalWidth || size, image.naturalHeight || size];
+  const fit = size / Math.max(...natural);
+  const [w, h] = [natural[0] * fit, natural[1] * fit];
+  context.drawImage(image, x + (size - w) / 2, y + (size - h) / 2, w, h);
+  return toPng(canvas);
+}
+
+function downloadStyled() {
+  if (!styleSvg) return;
+  saveFile(new Blob([styleSvg], { type: 'image/svg+xml;charset=utf-8' }), 'symbology-business-card.svg');
+}
+
+async function downloadStyledPng() {
+  if (!styleSvg || !styleParts) return;
+  saveFile(await svgToPng(styleSvg, styleParts.width, styleParts.height), 'symbology-business-card.png');
+}
+
+async function downloadCanvaKit() {
+  if (!styleParts?.logo) return;
+  const parts = styleParts;
+  const logo = await logoSheet(parts);
+  saveFile(new Blob([parts.svg], { type: 'image/svg+xml;charset=utf-8' }), 'symbology-business-card-canva.svg');
+  // A beat between the two, so browsers treat them as two downloads rather than a burst.
+  setTimeout(() => saveFile(logo, 'symbology-business-card-logo.png'), 300);
+}
+
+const reportDownloadError = (error) => {
+  styleInputs.summary.textContent = `Could not make that download: ${error.message}`;
+};
 
 styleInputs.form.addEventListener('input', (event) => {
   if (event.target === styleInputs.logo) return;
@@ -368,6 +443,8 @@ styleInputs.logo.addEventListener('change', (event) => loadLogo(event.target.fil
 }));
 styleInputs.logoClear.addEventListener('click', clearLogo);
 styleInputs.download.addEventListener('click', downloadStyled);
+styleInputs.downloadPng.addEventListener('click', () => downloadStyledPng().catch(reportDownloadError));
+styleInputs.downloadCanva.addEventListener('click', () => downloadCanvaKit().catch(reportDownloadError));
 
 // ---------------------------------------------------------------------------
 // Theme: dark mode follows the system until the visitor picks one, then remembers it.

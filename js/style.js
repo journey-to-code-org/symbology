@@ -471,7 +471,7 @@ function paintDefinition(paint, id) {
   return `<linearGradient id="${id}" x1="${num(0.5 - dx)}" y1="${num(0.5 - dy)}" x2="${num(0.5 + dx)}" y2="${num(0.5 + dy)}">${stops}</linearGradient>`;
 }
 
-function toSvg(drawing, style, pixelSize) {
+function toSvg(drawing, style, pixelSize, { withLogo = true } = {}) {
   const { width, height, groups, logoBox } = drawing;
   const defs = [];
   const body = [];
@@ -485,7 +485,7 @@ function toSvg(drawing, style, pixelSize) {
     }
     body.push(`<path fill="${fill}" fill-rule="evenodd" d="${group.shapes.map(shapePath).join('')}"/>`);
   });
-  if (logoBox && style.logo.href) {
+  if (withLogo && logoBox && style.logo.href) {
     const { x, y, size } = logoBox;
     const round = style.logo.shape === 'circle';
     if (round) defs.push(`<clipPath id="symbology-logo-clip"><circle cx="${num(x + size / 2)}" cy="${num(y + size / 2)}" r="${num(size / 2)}"/></clipPath>`);
@@ -714,15 +714,18 @@ function plannerError(error, style, bytes) {
 /**
  * Draw `data` (a URL, ideally) as a styled QR code. `qr` is the object `loadQr()` returns.
  *
- * Returns `{ svg, report, layout, style }`. `svg` is null and `report.ok` false when the style is
- * invalid or the drawing does not read back. Options: `verify` (default true; turn it off only for
+ * Returns `{ svg, parts, report, layout, style }`. `svg` and `parts` are null and `report.ok` false
+ * when the style is invalid or the drawing does not read back. `parts` splits the code for editors
+ * that refuse an SVG with an image inside (Canva refuses SVG and WebP ones): `parts.svg` is the code
+ * with the logo area left as its blank plate, and `parts.logo` is `{ href, shape, x, y, size }` in
+ * the same units as `parts.width` and `parts.height` (the viewBox), or null with no logo. Options: `verify` (default true; turn it off only for
  * live previews), `pixelSize` (adds width and height attributes).
  */
 export function styledQr(qr, data, input = {}, { verify: shouldVerify = true, pixelSize } = {}) {
   const { style, errors, warnings } = normalizeStyle(input);
   const url = checkUrl(data);
   warnings.push(...url.warnings);
-  const fail = (more) => ({ svg: null, layout: null, style, report: { ok: false, errors: [...errors, ...more], warnings, score: 0, checks: [] } });
+  const fail = (more) => ({ svg: null, parts: null, layout: null, style, report: { ok: false, errors: [...errors, ...more], warnings, score: 0, checks: [] } });
   if (!style) return fail([]);
   if (pixelSize != null && !(Number.isFinite(pixelSize) && pixelSize > 0 && pixelSize <= 20000)) return fail(['pixelSize: a positive number of pixels up to 20000']);
 
@@ -767,5 +770,13 @@ export function styledQr(qr, data, input = {}, { verify: shouldVerify = true, pi
       minWidthMm: Math.ceil(drawing.width * PRINT_MODULE_MM * 10) / 10,
     },
   };
-  return { svg: report.ok ? toSvg(drawing, style, pixelSize) : null, report, layout, style };
+  if (!report.ok) return { svg: null, parts: null, report, layout, style };
+  const box = drawing.logoBox;
+  const parts = {
+    svg: toSvg(drawing, style, pixelSize, { withLogo: false }),
+    width: drawing.width,
+    height: drawing.height,
+    logo: box && style.logo.href ? { href: style.logo.href, shape: box.shape, x: box.x, y: box.y, size: box.size } : null,
+  };
+  return { svg: toSvg(drawing, style, pixelSize), parts, report, layout, style };
 }
