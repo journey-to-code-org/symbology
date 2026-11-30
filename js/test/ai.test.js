@@ -126,7 +126,7 @@ test('barcodes: each format is designed with the barcode schema and verified by 
     assert.ok(report.ok, format);
     assert.equal(report.data, expected);
     assert.equal(style.bars, 'pill');
-    assert.match(svg, /<linearGradient id="symbology-bars"/);
+    assert.match(svg, /<linearGradient id="symbology-bars-[0-9a-z]+"/);
     const [{ body }] = requests;
     assert.match(body.system, /linear barcodes/);
     assert.match(body.system, /"bars"/, 'the barcode schema, not the QR one');

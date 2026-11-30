@@ -1,0 +1,26 @@
+# The Symbology AI service. Setup and deploy steps: README.md in this folder.
+name = "symbology-ai"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+# qr.js can read a file in Node; the flag lets the bundler leave that branch alone.
+compatibility_flags = ["nodejs_compat"]
+
+# .wasm imports are compiled WebAssembly modules (wrangler's default rule).
+
+[vars]
+# Where sign-in sends people back to, and the only origin allowed to call the service.
+SITE_URL = "https://journey-to-code-org.github.io/symbology/"
+SITE_ORIGIN = "https://journey-to-code-org.github.io"
+# OAuth client IDs are public; their secrets are set with `wrangler secret put`.
+GITHUB_CLIENT_ID = ""
+GOOGLE_CLIENT_ID = ""
+MODEL = "claude-opus-5-5"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "symbology-ai"
+# Filled in by `wrangler d1 create symbology-ai` (README step 2).
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# Secrets (never in this file): ANTHROPIC_API_KEY, GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_SECRET,
+# SESSION_SECRET, IP_SALT.
