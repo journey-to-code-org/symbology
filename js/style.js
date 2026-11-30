@@ -724,7 +724,8 @@ function plannerError(error, style, bytes) {
 export function styledQr(qr, data, input = {}, { verify: shouldVerify = true, pixelSize } = {}) {
   const { style, errors, warnings } = normalizeStyle(input);
   const url = checkUrl(data);
-  warnings.push(...url.warnings);
+  // The byte-count advice is about fitting a logo; without one it is noise.
+  warnings.push(...url.warnings.filter((warning) => style?.logo || !/bytes/.test(warning)));
   const fail = (more) => ({ svg: null, parts: null, layout: null, style, report: { ok: false, errors: [...errors, ...more], warnings, score: 0, checks: [] } });
   if (!style) return fail([]);
   if (pixelSize != null && !(Number.isFinite(pixelSize) && pixelSize > 0 && pixelSize <= 20000)) return fail(['pixelSize: a positive number of pixels up to 20000']);
@@ -779,4 +780,203 @@ export function styledQr(qr, data, input = {}, { verify: shouldVerify = true, pi
     logo: box && style.logo.href ? { href: style.logo.href, shape: box.shape, x: box.x, y: box.y, size: box.size } : null,
   };
   return { svg: toSvg(drawing, style, pixelSize), parts, report, layout, style };
+}
+
+// ---------------------------------------------------------------------------
+// Styled barcodes: Code 128, Code 39 and EAN-13 with shaped bars, colours and a caption. A
+// scanner reads a barcode along one line across the bars, so every shape keeps a band, top to
+// bottom, where every bar is whole; the drawing is read back along several lines in that band.
+// ---------------------------------------------------------------------------
+
+export const BAR_SHAPES = ['square', 'rounded', 'pill', 'skyline', 'wave'];
+export const BARCODE_FORMATS = ['code128', 'code39', 'ean13'];
+/** Recommended narrowest printed bar, in millimetres (0.33 mm is EAN-13 at 100%). */
+export const BAR_MODULE_MM = 0.33;
+const BAR_KEYS = new Set(['bars', 'colors', 'height', 'caption', 'minContrast', 'title']);
+const BAR_DEFAULTS = { bars: 'square', colors: { bars: '#000000', background: '#ffffff' }, height: 50, minContrast: 4 };
+/** How much of the bar height skyline and wave shapes may move a bar's ends. */
+const BAR_SWING = 0.25;
+const CAPTION_SIZE = 7;
+const BAR_PAD = 2;
+
+/** What each format accepts, for the encoder's error codes. */
+const BARCODE_INPUT = {
+  code128: { empty: 'nothing to encode', 'invalid-input': 'Code 128 takes printable ASCII (letters, digits, punctuation, spaces)', 'invalid-length': 'too long for Code 128' },
+  code39: { empty: 'nothing to encode', 'invalid-input': 'Code 39 takes uppercase letters, digits, spaces and - . $ / + %', 'invalid-length': 'too long for Code 39' },
+  ean13: { empty: 'nothing to encode', 'invalid-input': 'EAN-13 takes digits only', 'invalid-length': 'EAN-13 takes 12 digits (the check digit is added) or 13', 'invalid-checksum': 'the 13th digit is not the right check digit; enter the first 12 to have it added' },
+};
+
+/** Merge a barcode style with the defaults and check every field, as `normalizeStyle` does. */
+export function normalizeBarcodeStyle(input = {}) {
+  const errors = [];
+  const warnings = [];
+  if (input == null || typeof input !== 'object' || Array.isArray(input)) return { style: null, errors: ['style: expected an object'], warnings };
+  for (const key of Object.keys(input)) if (!BAR_KEYS.has(key)) warnings.push(`style.${key}: unknown, ignored`);
+  const bars = pick(input.bars, BAR_SHAPES, 'square', 'bars', errors);
+  const colorsIn = { ...BAR_DEFAULTS.colors, ...(input.colors ?? {}) };
+  const ink = parsePaint(colorsIn.bars, 'colors.bars', errors);
+  const background = parseColor(colorsIn.background);
+  if (!background) errors.push('colors.background: a solid colour (#rrggbb or rgb(r, g, b)); transparency is refused because the paper behind it is unknown');
+  const height = input.height ?? BAR_DEFAULTS.height;
+  if (!(Number.isFinite(height) && height >= 20 && height <= 120)) errors.push('height: bar height in modules, from 20 to 120');
+  const minContrast = input.minContrast ?? BAR_DEFAULTS.minContrast;
+  if (!(Number.isFinite(minContrast) && minContrast >= 3 && minContrast <= 21)) errors.push('minContrast: a number from 3 to 21');
+  const caption = input.caption ?? null;
+  if (caption !== null && caption !== false && typeof caption !== 'string') errors.push('caption: text, false for none, or null for the encoded data');
+  else if (typeof caption === 'string' && caption.length > 40) errors.push('caption: at most 40 characters');
+  if (ink && background) {
+    for (const stop of ink.stops) {
+      if (luminance(stop) >= luminance(background)) {
+        errors.push(`colors.bars: ${hex(stop)} is not darker than the background ${hex(background)}; scanners read dark bars on light paper`);
+      } else if (contrast(stop, background) < minContrast) {
+        errors.push(`colors.bars: ${hex(stop)} on ${hex(background)} has contrast ${contrast(stop, background).toFixed(2)}, below ${minContrast}`);
+      }
+    }
+  }
+  if (errors.length) return { style: null, errors, warnings };
+  return { style: { bars, colors: { bars: ink, background }, height, minContrast, caption, title: String(input.title ?? '') }, errors, warnings };
+}
+
+/** Runs of dark modules: [start, length]. */
+function barRuns(modules) {
+  const out = [];
+  for (let x = 0; x < modules.length; x++) {
+    if (!modules[x]) continue;
+    let length = 1;
+    while (modules[x + length]) length++;
+    out.push([x, length]);
+    x += length - 1;
+  }
+  return out;
+}
+
+/** Each bar as { x, w, top, bottom, r } in module units, and the band [low, high] every bar covers. */
+function barGeometry(modules, style) {
+  const { height, bars } = style;
+  const swing = BAR_SWING * height;
+  // A fixed pseudo-random height per bar, so the same code always draws the same skyline.
+  const jitter = (x) => {
+    const value = Math.sin(x * 12.9898 + 78.233) * 43758.5453;
+    return value - Math.floor(value);
+  };
+  const shapes = barRuns(modules).map(([x, w]) => {
+    let top = 0;
+    let bottom = height;
+    if (bars === 'skyline') top = swing * jitter(x);
+    if (bars === 'wave') {
+      const phase = (Math.sin((2 * Math.PI * (x + w / 2)) / 36) + 1) / 2;
+      top = swing * phase;
+      bottom = height - swing * (1 - phase);
+    }
+    const r = bars === 'pill' ? w / 2 : bars === 'rounded' ? Math.min(w, 2) * 0.25 : 0;
+    return { x, w, top, bottom, r };
+  });
+  const ends = shapes.reduce((most, shape) => Math.max(most, shape.r), 0);
+  const band = bars === 'skyline' ? [swing + ends, height - ends] : bars === 'wave' ? [swing + ends, height - swing - ends] : [ends, height - ends];
+  return { shapes, band };
+}
+
+function barcodeSvgMarkup(width, style, caption, geometry) {
+  const { height } = style;
+  const fontSize = caption ? Math.min(CAPTION_SIZE, (width * 1.6) / caption.length) : 0;
+  const total = BAR_PAD + height + (caption ? fontSize + 3 : 0) + BAR_PAD;
+  let fill = hex(style.colors.bars.stops[0]);
+  let defs = '';
+  if (style.colors.bars.type !== 'solid') {
+    defs = `<defs>${paintDefinition(style.colors.bars, 'symbology-bars')}</defs>`;
+    fill = 'url(#symbology-bars)';
+  }
+  const path = geometry.shapes
+    .map(({ x, w, top, bottom, r }) => shapePath(rect(x, BAR_PAD + top, w, bottom - top, Array(4).fill(Math.min(r, w / 2)))))
+    .join('');
+  const label = style.title ? ` role="img" aria-label="${escapeXml(style.title)}"` : ' aria-hidden="true"';
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(width)} ${num(total)}"${label}>` +
+    (style.title ? `<title>${escapeXml(style.title)}</title>` : '') +
+    defs +
+    `<rect width="${num(width)}" height="${num(total)}" fill="${hex(style.colors.background)}"/>` +
+    `<path fill="${fill}" d="${path}"/>` +
+    (caption
+      ? `<text x="${num(width / 2)}" y="${num(BAR_PAD + height + 1.5 + fontSize * 0.8)}" text-anchor="middle" font-family="ui-monospace, Consolas, monospace" font-size="${num(fontSize)}" letter-spacing="0.5" fill="${hex(style.colors.bars.stops[0])}">${escapeXml(caption)}</text>`
+      : '') +
+    '</svg>'
+  );
+}
+
+/** One row across the bars at `y` (bar units), `scale` pixels a module, in the lightest ink. */
+function barScanline(width, style, geometry, y, scale) {
+  const paper = luma(style.colors.background);
+  const ink = Math.max(...style.colors.bars.stops.map(luma));
+  const line = new Uint8Array(width * scale).fill(paper);
+  for (const { x, w, top, bottom, r } of geometry.shapes) {
+    if (y < top || y > bottom) continue;
+    // Rounded ends narrow a bar near its top and bottom; a pixel counts when its centre is inside.
+    const radius = Math.min(r, w / 2);
+    const fromEnd = Math.min(y - top, bottom - y);
+    const inset = fromEnd < radius ? radius - Math.sqrt(Math.max(0, radius * radius - (radius - fromEnd) ** 2)) : 0;
+    for (let px = Math.max(0, Math.ceil((x + inset) * scale - 0.5)); px < (x + w - inset) * scale - 0.5 && px < line.length; px++) line[px] = ink;
+  }
+  return line;
+}
+
+/**
+ * Draw `data` as a styled barcode. `format` is code128, code39 or ean13; `qr` is what `loadQr()`
+ * returns. Returns `{ svg, report, code, style }` like `styledQr`: `svg` is null and `report.ok`
+ * false when the style is invalid, the data does not encode, or the drawing does not read back.
+ * `report.data` is what a scanner returns (for EAN-13, with the check digit).
+ */
+export function styledBarcode(qr, format, data, input = {}, { verify: shouldVerify = true } = {}) {
+  const { style, errors, warnings } = normalizeBarcodeStyle(input);
+  const fail = (more) => ({ svg: null, code: null, style, report: { ok: false, errors: [...errors, ...more], warnings, score: 0, checks: [] } });
+  if (!BARCODE_FORMATS.includes(format)) return fail([`format: one of ${BARCODE_FORMATS.join(', ')}`]);
+  if (!style) return fail([]);
+  let code;
+  try {
+    code = qr.encodeBarcode(format, data);
+  } catch (error) {
+    return fail([`payload: ${BARCODE_INPUT[format][error.code] ?? String(error.message).replace(/^(barcode|encodeBarcode): /, '')}`]);
+  }
+  const geometry = barGeometry(code.modules, style);
+  let text = typeof data === 'string' ? data : new TextDecoder().decode(data);
+  const checks = [];
+  if (shouldVerify) {
+    const [low, high] = geometry.band;
+    const lines = [
+      ['reads across the top of the band', 0.05, 3],
+      ['reads across the middle', 0.5, 3],
+      ['reads across the bottom of the band', 0.95, 3],
+      ['reads at 2 px a module', 0.5, 2],
+    ];
+    for (const [name, at, scale] of lines) {
+      let read = null;
+      try {
+        read = qr.decodeBarcodeScanline(barScanline(code.width, style, geometry, low + (high - low) * at, scale));
+      } catch {
+        read = null;
+      }
+      // EAN-13 from 12 digits reads back with its check digit.
+      const ok = read?.type === format && (read.data === text || (format === 'ean13' && text.length === 12 && read.data.startsWith(text)));
+      if (ok) text = read.data;
+      checks.push({ name, ok });
+    }
+  }
+  const caption = style.caption === false ? '' : (style.caption ?? text);
+  const failed = checks.filter((check) => !check.ok).map((check) => `verification: fails "${check.name}"`);
+  if (style.bars === 'skyline' || style.bars === 'wave') warnings.push(`bars: ${style.bars} bars read only across the band where every bar is whole; print them tall`);
+  const minContrast = Math.min(...style.colors.bars.stops.map((stop) => contrast(stop, style.colors.background)));
+  const shapePenalty = { square: 0, rounded: 2, pill: 5, skyline: 10, wave: 10 }[style.bars];
+  const report = {
+    ok: failed.length === 0,
+    errors: failed,
+    warnings,
+    format,
+    data: text,
+    width: code.width,
+    contrast: Math.round(minContrast * 100) / 100,
+    checks,
+    verified: shouldVerify,
+    score: Math.max(0, Math.min(100, 100 - Math.round(Math.max(0, 7 - minContrast) * 4) - shapePenalty - failed.length * 40)),
+    print: { widthModules: code.width, minWidthMm: Math.ceil(code.width * BAR_MODULE_MM * 10) / 10 },
+  };
+  return { svg: report.ok ? barcodeSvgMarkup(code.width, style, caption, geometry) : null, report, code, style };
 }

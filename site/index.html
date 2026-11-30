@@ -27,7 +27,6 @@
       </a>
       <nav aria-label="Main navigation">
         <a href="#make">Make</a>
-        <a href="#style">Style</a>
         <a href="#scan">Scan</a>
 
         <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="Switch to dark mode"><span aria-hidden="true">◐</span></button>
@@ -63,11 +62,11 @@
 
       <section id="make" class="tool-section">
         <div class="section-heading">
-          <div><p class="eyebrow">01 — GENERATOR</p><h2>Make something scannable.</h2></div>
-          <p>Pick a format, enter your data, and save a crisp SVG. It all happens right here.</p>
+          <div><p class="eyebrow">01 — STUDIO</p><h2>Make it yours, keep it scannable.</h2></div>
+          <p>Pick a format, give it shapes, colours and a logo. Every design is decoded back before you can download it, so a code that will not scan never leaves this page.</p>
         </div>
-        <div class="tool-card generator">
-          <div class="tool-controls">
+        <div class="tool-card generator styler">
+          <form id="style-form" class="tool-controls" autocomplete="off">
             <label class="field-label" for="format">FORMAT</label>
             <select id="format">
               <option value="qr">QR code</option>
@@ -76,100 +75,108 @@
               <option value="ean13">EAN-13</option>
             </select>
             <label class="field-label input-label" for="payload">YOUR CONTENT</label>
-            <textarea id="payload" rows="3" maxlength="213" spellcheck="false">https://example.com/my-event</textarea>
-            <p id="format-hint" class="field-hint">QR supports up to 213 bytes. Text is encoded as UTF-8.</p>
-            <p id="generate-error" class="error-message" role="alert" hidden></p>
-            <button id="generate" class="button button-green" type="button">Generate code <span aria-hidden="true">↗</span></button>
-          </div>
-          <div class="preview-panel">
-            <div class="preview-top"><span>LIVE PREVIEW</span><span id="preview-type">QR CODE</span></div>
-            <div id="preview" class="preview" aria-live="polite"><p class="loading">Loading the tiny Rust engine…</p></div>
-            <div class="preview-bottom"><span id="preview-size">Ready when you are</span><button id="download" class="download-button" type="button" disabled>Download SVG <span aria-hidden="true">↓</span></button></div>
-          </div>
-        </div>
-      </section>
-
-      <section id="style" class="tool-section">
-        <div class="section-heading">
-          <div><p class="eyebrow">02 — BUSINESS CARD</p><h2>Make it yours, keep it scannable.</h2></div>
-          <p>Add your logo, shapes, and colours. Every design is decoded back before you can download it, so a code that will not scan never leaves this page.</p>
-        </div>
-        <div class="tool-card generator styler">
-          <form id="style-form" class="tool-controls" autocomplete="off">
-            <label class="field-label" for="style-url">LINK</label>
-            <input id="style-url" type="url" maxlength="213" spellcheck="false" value="https://example.com/jane-doe?ref=card">
-            <p id="style-url-hint" class="field-hint">A URL. Under 58 bytes leaves room for a logo; shorter is sturdier.</p>
-            <div class="field-row">
-              <label class="field-label">PRESET
-                <select id="style-preset">
-                  <option value="classic">Classic</option>
-                  <option value="corporate" selected>Corporate</option>
-                  <option value="minimal-dots">Minimal dots</option>
-                  <option value="liquid">Liquid</option>
-                  <option value="bars">Bars</option>
-                  <option value="monochrome-print">Monochrome print</option>
-                </select>
-              </label>
-              <label class="field-label">MODULES
-                <select id="style-shape">
-                  <option value="">From preset</option>
-                  <option value="square">Square</option>
-                  <option value="rounded">Rounded</option>
-                  <option value="dot">Dot</option>
-                  <option value="diamond">Diamond</option>
-                  <option value="squircle">Squircle</option>
-                  <option value="liquid">Liquid</option>
-                  <option value="bars-vertical">Vertical bars</option>
-                  <option value="bars-horizontal">Horizontal bars</option>
-                </select>
-              </label>
-            </div>
-            <div class="field-row">
-              <label class="field-label">EYE FRAME
-                <select id="style-eye-frame">
-                  <option value="">From preset</option>
-                  <option value="square">Square</option>
-                  <option value="rounded">Rounded</option>
-                  <option value="circle">Circle</option>
-                  <option value="leaf">Leaf</option>
-                </select>
-              </label>
-              <label class="field-label">EYE CENTRE
-                <select id="style-eye-ball">
-                  <option value="">From preset</option>
-                  <option value="square">Square</option>
-                  <option value="rounded">Rounded</option>
-                  <option value="circle">Circle</option>
-                  <option value="diamond">Diamond</option>
-                  <option value="leaf">Leaf</option>
-                </select>
-              </label>
-            </div>
-            <div class="field-row colour-row">
-              <label class="field-label">CODE <input id="style-foreground" type="color" value="#0b2545"></label>
-              <label class="field-label">EYES <input id="style-eye-colour" type="color" value="#8d6a00"></label>
-              <label class="field-label">PAPER <input id="style-background" type="color" value="#ffffff"></label>
-            </div>
-            <label class="upload-button style-upload" for="style-logo"><span aria-hidden="true">↑</span> <span id="style-logo-name">Add a logo (SVG, PNG, JPEG)</span></label>
-            <p class="field-hint">Large photos are compressed for you. We shrink a PNG, JPEG or WebP until it fits 150 kB, and tell you what changed.</p>
-            <input id="style-logo" class="visually-hidden" type="file" accept="image/svg+xml,image/png,image/jpeg,image/webp">
-            <div id="style-logo-controls" class="field-row" hidden>
-              <label class="field-label">LOGO SIZE <span id="style-logo-size-value">22%</span>
-                <input id="style-logo-size" type="range" min="10" max="40" step="1" value="22">
-              </label>
-              <label class="field-label">BACKING
-                <select id="style-logo-shape">
-                  <option value="circle">Circle</option>
-                  <option value="square">Square</option>
-                </select>
-              </label>
-            </div>
-            <button id="style-logo-clear" class="text-button" type="button" hidden>Remove logo</button>
-            <label class="field-label input-label" for="style-frame-text">CALL TO ACTION <span class="optional">(optional)</span></label>
-            <input id="style-frame-text" type="text" maxlength="32" placeholder="SCAN FOR MY PORTFOLIO">
+            <textarea id="payload" rows="2" maxlength="213" spellcheck="false">https://example.com/jane-doe?ref=card</textarea>
+            <p id="format-hint" class="field-hint">A link or any text, up to 213 bytes. Under 58 bytes leaves room for a logo; shorter is sturdier.</p>
+            <fieldset id="qr-style" class="style-group">
+              <legend class="visually-hidden">QR code style</legend>
+              <div class="field-row">
+                <label class="field-label">PRESET
+                  <select id="style-preset">
+                    <option value="classic">Classic</option>
+                    <option value="corporate" selected>Corporate</option>
+                    <option value="minimal-dots">Minimal dots</option>
+                    <option value="liquid">Liquid</option>
+                    <option value="bars">Bars</option>
+                    <option value="monochrome-print">Monochrome print</option>
+                  </select>
+                </label>
+                <label class="field-label">MODULES
+                  <select id="style-shape">
+                    <option value="">From preset</option>
+                    <option value="square">Square</option>
+                    <option value="rounded">Rounded</option>
+                    <option value="dot">Dot</option>
+                    <option value="diamond">Diamond</option>
+                    <option value="squircle">Squircle</option>
+                    <option value="liquid">Liquid</option>
+                    <option value="bars-vertical">Vertical bars</option>
+                    <option value="bars-horizontal">Horizontal bars</option>
+                  </select>
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field-label">EYE FRAME
+                  <select id="style-eye-frame">
+                    <option value="">From preset</option>
+                    <option value="square">Square</option>
+                    <option value="rounded">Rounded</option>
+                    <option value="circle">Circle</option>
+                    <option value="leaf">Leaf</option>
+                  </select>
+                </label>
+                <label class="field-label">EYE CENTRE
+                  <select id="style-eye-ball">
+                    <option value="">From preset</option>
+                    <option value="square">Square</option>
+                    <option value="rounded">Rounded</option>
+                    <option value="circle">Circle</option>
+                    <option value="diamond">Diamond</option>
+                    <option value="leaf">Leaf</option>
+                  </select>
+                </label>
+              </div>
+              <div class="field-row colour-row">
+                <label class="field-label">CODE <input id="style-foreground" type="color" value="#0b2545"></label>
+                <label class="field-label">EYES <input id="style-eye-colour" type="color" value="#8d6a00"></label>
+                <label class="field-label">PAPER <input id="style-background" type="color" value="#ffffff"></label>
+              </div>
+              <label class="upload-button style-upload" for="style-logo"><span aria-hidden="true">↑</span> <span id="style-logo-name">Add a logo (SVG, PNG, JPEG)</span></label>
+              <p class="field-hint">Large photos are compressed for you. We shrink a PNG, JPEG or WebP until it fits 150 kB, and tell you what changed.</p>
+              <input id="style-logo" class="visually-hidden" type="file" accept="image/svg+xml,image/png,image/jpeg,image/webp">
+              <div id="style-logo-controls" class="field-row" hidden>
+                <label class="field-label">LOGO SIZE <span id="style-logo-size-value">22%</span>
+                  <input id="style-logo-size" type="range" min="10" max="40" step="1" value="22">
+                </label>
+                <label class="field-label">BACKING
+                  <select id="style-logo-shape">
+                    <option value="circle">Circle</option>
+                    <option value="square">Square</option>
+                  </select>
+                </label>
+              </div>
+              <button id="style-logo-clear" class="text-button" type="button" hidden>Remove logo</button>
+              <label class="field-label input-label" for="style-frame-text">CALL TO ACTION <span class="optional">(optional)</span></label>
+              <input id="style-frame-text" type="text" maxlength="32" placeholder="SCAN FOR MY PORTFOLIO">
+            </fieldset>
+            <fieldset id="bar-style" class="style-group" hidden>
+              <legend class="visually-hidden">Barcode style</legend>
+              <div class="field-row">
+                <label class="field-label">SHAPE
+                  <select id="bar-shape">
+                    <option value="square">Square</option>
+                    <option value="rounded">Rounded</option>
+                    <option value="pill" selected>Pill</option>
+                    <option value="skyline">Skyline</option>
+                    <option value="wave">Wave</option>
+                  </select>
+                </label>
+                <label class="field-label">HEIGHT <span id="bar-height-value">50</span>
+                  <input id="bar-height" type="range" min="30" max="100" step="5" value="50">
+                </label>
+              </div>
+              <div class="field-row colour-row">
+                <label class="field-label">BARS <input id="bar-colour" type="color" value="#0b2545"></label>
+                <label class="field-label">FADE TO <input id="bar-fade" type="color" value="#0b2545"></label>
+                <label class="field-label">PAPER <input id="bar-background" type="color" value="#ffffff"></label>
+              </div>
+              <p class="field-hint">Set FADE TO a different colour for a left-to-right gradient.</p>
+              <label class="field-label input-label" for="bar-caption">CAPTION <span class="optional">(optional)</span></label>
+              <input id="bar-caption" type="text" maxlength="40" placeholder="Shows your content">
+              <label class="check-label"><input id="bar-no-caption" type="checkbox"> No caption</label>
+            </fieldset>
           </form>
           <div class="preview-panel">
-            <div class="preview-top"><span>VERIFIED PREVIEW</span><span id="style-badge" class="style-badge">CHECKING…</span></div>
+            <div class="preview-top"><span id="preview-type">QR CODE</span><span id="style-badge" class="style-badge">CHECKING…</span></div>
             <div id="style-preview" class="preview" aria-live="polite"><p class="loading">Loading the tiny Rust engine…</p></div>
             <ul id="style-notes" class="style-notes" aria-live="polite"></ul>
             <div class="preview-bottom"><span id="style-summary">Ready when you are</span><span class="download-group"><button id="style-download" class="download-button" type="button" disabled>SVG <span aria-hidden="true">↓</span></button><button id="style-download-png" class="download-button" type="button" disabled>PNG <span aria-hidden="true">↓</span></button><button id="style-download-canva" class="download-button" type="button" disabled hidden>Canva kit <span aria-hidden="true">↓</span></button></span></div>
@@ -179,7 +186,7 @@
         <details class="code-sample">
           <summary>Do the same in your own code</summary>
           <pre><code>import { loadQr } from '@journey-to-code/symbology';
-import { styledQr } from '@journey-to-code/symbology/style';
+import { styledQr, styledBarcode } from '@journey-to-code/symbology/style';
 
 const qr = await loadQr();
 const { svg, report } = styledQr(qr, 'https://example.com/jane-doe', {
@@ -187,14 +194,17 @@ const { svg, report } = styledQr(qr, 'https://example.com/jane-doe', {
   logo: { svg: logoMarkup, size: 0.22 },
   frame: { text: 'SCAN FOR MY PORTFOLIO' },
 });
-if (!report.ok) console.log(report.errors); // what to change, in plain words</code></pre>
+if (!report.ok) console.log(report.errors); // what to change, in plain words
+
+// Barcodes too: Code 128, Code 39 and EAN-13, read back across the bars before you get them.
+const ticket = styledBarcode(qr, 'code128', 'TICKET-42', { bars: 'pill', colors: { bars: '#0b2545' } });</code></pre>
           <p>Prefer to describe it? <code>@journey-to-code/symbology/ai</code> lets a language model write the style, and the <code>symbology-mcp</code> server gives the same tools to Claude Desktop, Cursor, or Cline. <a href="https://github.com/journey-to-code-org/symbology#styled-codes-with-a-logo">Read the guide ↗</a></p>
         </details>
       </section>
 
       <section id="scan" class="tool-section scan-section">
         <div class="section-heading">
-          <div><p class="eyebrow">03 — SCANNER</p><h2>What’s behind the pattern?</h2></div>
+          <div><p class="eyebrow">02 — SCANNER</p><h2>What’s behind the pattern?</h2></div>
           <p>Scan a QR code or linear barcode from an image, or use your camera. Your image never leaves this page.</p>
         </div>
         <div class="tool-card scanner">

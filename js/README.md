@@ -38,6 +38,10 @@ const { svg, report } = styledQr(symbology, 'https://example.com/jane', {
 
 Each result has been decoded back to the URL. `svg` is `null`, and
 `report.errors` explains why, when it could not be verified.
+
+`styledBarcode(symbology, 'code128', 'TICKET-42', { bars: 'pill' })` does the
+same for Code 128, Code 39 and EAN-13: square, rounded, pill, skyline or wave
+bars, a colour or gradient, and a caption, read back across the bars first.
 `@journey-to-code/symbology/ai` adds `createDesigner()`, which lets an LLM
 write the style for you (Anthropic, OpenAI, or any OpenAI-compatible API,
 using plain `fetch`). The `symbology-mcp` binary exposes the same thing to

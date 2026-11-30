@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadQr, ROLES } from '../qr.js';
-import { styledQr, normalizeStyle, sanitizeLogoSvg, checkUrl, contrast, parseColor, PRESETS, MODULE_SHAPES, EYE_FRAMES, EYE_BALLS } from '../style.js';
+import { styledQr, styledBarcode, BAR_SHAPES, normalizeStyle, sanitizeLogoSvg, checkUrl, contrast, parseColor, PRESETS, MODULE_SHAPES, EYE_FRAMES, EYE_BALLS } from '../style.js';
 import { styleSchema } from '../schema.js';
 import { wasmPath, frameOf } from './load.js';
 
@@ -168,4 +168,40 @@ test('the JSON Schema offers exactly what the renderer accepts', () => {
   const { warnings } = normalizeStyle(Object.fromEntries(Object.keys(props).map((key) => [key, undefined])));
   assert.deepEqual(warnings, [], 'every schema field is a style field');
   for (const preset of Object.values(PRESETS)) assert.deepEqual(normalizeStyle(preset).errors, []);
+});
+
+test('styled barcodes: every format and bar shape reads back, and bad styles are refused', () => {
+  for (const [format, data, expected] of [['code128', 'Ticket-42', 'Ticket-42'], ['code39', 'HELLO-42', 'HELLO-42'], ['ean13', '400638133393', '4006381333931']]) {
+    for (const bars of BAR_SHAPES) {
+      const { svg, report } = styledBarcode(qr, format, data, { bars, colors: { bars: { type: 'linear', stops: ['#3d2b00', '#7a5c00'] }, background: '#fff8dc' }, title: 'Ticket' });
+      assert.ok(report.ok, `${format} ${bars}: ${report.errors.join('; ')}`);
+      assert.equal(report.checks.length, 4);
+      assert.equal(report.data, expected);
+      assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+      assert.match(svg, /aria-label="Ticket"/);
+      assert.match(svg, /<linearGradient id="symbology-bars"/);
+      assert.ok(svg.includes(`>${expected}</text>`), 'the caption defaults to what a scanner reads');
+    }
+  }
+  assert.doesNotMatch(styledBarcode(qr, 'code128', 'A1', { caption: false }).svg, /<text/);
+  assert.match(styledBarcode(qr, 'code128', 'A1', { caption: 'ADMIT <ONE>' }).svg, />ADMIT &lt;ONE&gt;<\/text>/);
+  const refuse = (format, data, style, pattern) => {
+    const { svg, report } = styledBarcode(qr, format, data, style);
+    assert.equal(svg, null);
+    assert.match(report.errors.join('\n'), pattern);
+  };
+  refuse('code128', 'A1', { colors: { bars: '#eeeeee' } }, /contrast/);
+  refuse('code128', 'A1', { colors: { bars: '#ffffff', background: '#000000' } }, /not darker/);
+  refuse('code128', 'A1', { bars: 'zigzag' }, /bars: one of/);
+  refuse('code128', 'A1', { height: 5 }, /height/);
+  refuse('code39', 'lower', {}, /uppercase/);
+  refuse('ean13', '123', {}, /12 digits/);
+  refuse('ean13', '4006381333930', {}, /check digit/);
+  refuse('qr', 'A1', {}, /format: one of/);
+});
+
+test('without a logo, a QR code skips the logo-size advice', () => {
+  const long = `https://example.com/${'a'.repeat(60)}`;
+  assert.doesNotMatch(styledQr(qr, long, {}).report.warnings.join('\n'), /bytes/);
+  assert.match(styledQr(qr, long, { logo: { svg: LOGO, size: 0.1 } }).report.warnings.join('\n'), /bytes/);
 });

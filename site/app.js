@@ -1,21 +1,12 @@
 // The ?v= placeholder becomes the commit on deploy (pages.yml), so these always match the page.
 import { loadQr } from './assets/qr.js?v=__BUILD__';
-import { styledQr } from './assets/style.js?v=__BUILD__';
+import { styledQr, styledBarcode } from './assets/style.js?v=__BUILD__';
 import { compressImage, formatBytes } from './compress.js?v=__BUILD__';
 import { heroQrEgg, heroBarcodeEgg } from './art.js?v=__BUILD__';
 import { eggFromScan } from './eggs.js?v=__BUILD__';
 
 const $ = (selector) => document.querySelector(selector);
 const elements = {
-  format: $('#format'),
-  payload: $('#payload'),
-  hint: $('#format-hint'),
-  error: $('#generate-error'),
-  generate: $('#generate'),
-  preview: $('#preview'),
-  previewType: $('#preview-type'),
-  previewSize: $('#preview-size'),
-  download: $('#download'),
   imageFile: $('#image-file'),
   camera: $('#camera'),
   cameraStart: $('#camera-start'),
@@ -34,66 +25,8 @@ const elements = {
 };
 
 let api;
-let currentCode;
-let currentSvg = '';
 let cameraStream;
 let currentResult = '';
-
-const hints = {
-  qr: 'QR supports up to 213 bytes. Text is encoded as UTF-8.',
-  code128: 'Code 128 supports printable ASCII characters.',
-  code39: 'Use uppercase letters, digits, spaces, and - . $ / + %.',
-  ean13: 'Enter 12 digits to add a check digit, or 13 digits to validate it.',
-};
-
-function setFormatHint() {
-  const format = elements.format.value;
-  elements.hint.textContent = hints[format];
-  elements.payload.maxLength = format === 'qr' ? '213' : format === 'ean13' ? '13' : '512';
-  elements.payload.placeholder = format === 'ean13' ? '400638133393' : 'Type something to encode…';
-  elements.error.hidden = true;
-}
-
-function makeCode() {
-  if (!api) return;
-  const format = elements.format.value;
-  const value = elements.payload.value;
-  try {
-    if (format === 'qr') {
-      currentCode = api.encode(value);
-      currentSvg = api.svg(currentCode, { margin: 4, title: 'Generated QR code' });
-      elements.previewSize.textContent = `${currentCode.size} × ${currentCode.size} MODULES`;
-      elements.previewType.textContent = 'QR CODE';
-    } else {
-      currentCode = api.encodeBarcode(format, value);
-      currentSvg = api.barcodeSvg(currentCode, { height: 72, title: `Generated ${format} barcode` });
-      elements.previewSize.textContent = `${currentCode.width} MODULES · QUIET ZONE INCLUDED`;
-      elements.previewType.textContent = format.toUpperCase();
-    }
-    elements.preview.innerHTML = currentSvg;
-    elements.error.hidden = true;
-    elements.download.disabled = false;
-  } catch (error) {
-    elements.preview.replaceChildren();
-    elements.previewSize.textContent = 'Check your input and try again';
-    elements.error.textContent = error.message.replace(/^(qr|barcode): /, '');
-    elements.error.hidden = false;
-    elements.download.disabled = true;
-    currentCode = undefined;
-    currentSvg = '';
-  }
-}
-
-function downloadSvg() {
-  if (!currentSvg) return;
-  const blob = new Blob([currentSvg], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `symbology-${elements.format.value}.svg`;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 function toLuma(imageData) {
   const rgba = imageData.data;
@@ -216,12 +149,25 @@ function scanCamera() {
 }
 
 // ---------------------------------------------------------------------------
-// Business card: styled codes with a logo, verified before they can be downloaded.
+// Studio: every format, styled and verified before it can be downloaded.
 // ---------------------------------------------------------------------------
 
 const styleInputs = {
   form: $('#style-form'),
-  url: $('#style-url'),
+  format: $('#format'),
+  payload: $('#payload'),
+  hint: $('#format-hint'),
+  previewType: $('#preview-type'),
+  qrStyle: $('#qr-style'),
+  barStyle: $('#bar-style'),
+  barShape: $('#bar-shape'),
+  barHeight: $('#bar-height'),
+  barHeightValue: $('#bar-height-value'),
+  barColour: $('#bar-colour'),
+  barFade: $('#bar-fade'),
+  barBackground: $('#bar-background'),
+  barCaption: $('#bar-caption'),
+  barNoCaption: $('#bar-no-caption'),
   preset: $('#style-preset'),
   shape: $('#style-shape'),
   eyeFrame: $('#style-eye-frame'),
@@ -256,6 +202,17 @@ const PRESET_COLOURS = {
   bars: ['#1b4332', '#2d6a4f', '#f8fff4'],
   'monochrome-print': ['#000000', '#000000', '#ffffff'],
 };
+const FORMATS = {
+  qr: { name: 'QR CODE', example: 'https://example.com/jane-doe?ref=card', maxLength: 213, hint: 'A link or any text, up to 213 bytes. Under 58 bytes leaves room for a logo; shorter is sturdier.' },
+  code128: { name: 'CODE 128', example: 'TICKET-42', maxLength: 40, hint: 'Letters, digits, punctuation and spaces (printable ASCII). Short is easier to scan.' },
+  code39: { name: 'CODE 39', example: 'SYMBOLOGY-39', maxLength: 30, hint: 'Uppercase letters, digits, spaces and - . $ / + %.' },
+  ean13: { name: 'EAN-13', example: '400638133393', maxLength: 13, hint: 'Enter 12 digits to have the check digit added, or all 13 to check it.' },
+};
+// What was typed for each format, so switching back and forth keeps it.
+const contents = Object.fromEntries(Object.entries(FORMATS).map(([format, { example }]) => [format, example]));
+let currentFormat = 'qr';
+// FADE TO follows BARS until it is set to something else, so a solid colour stays solid.
+let fadeTouched = false;
 let styleLogo = null;
 let styleSvg = '';
 let styleParts = null;
@@ -267,7 +224,7 @@ function readStyle() {
   const style = {
     preset: styleInputs.preset.value,
     colors: { foreground: styleInputs.foreground.value, eyeBall: styleInputs.eyeColour.value, background: styleInputs.background.value },
-    title: `QR code for ${styleInputs.url.value}`,
+    title: `QR code for ${styleInputs.payload.value.trim()}`,
   };
   if (styleInputs.shape.value) style.modules = { shape: styleInputs.shape.value };
   const eyes = {};
@@ -280,6 +237,18 @@ function readStyle() {
   return style;
 }
 
+function readBarStyle() {
+  const [from, to] = [styleInputs.barColour.value, styleInputs.barFade.value];
+  const caption = styleInputs.barNoCaption.checked ? false : styleInputs.barCaption.value.trim() || null;
+  return {
+    bars: styleInputs.barShape.value,
+    height: Number(styleInputs.barHeight.value),
+    colors: { bars: from === to ? from : { type: 'linear', stops: [from, to] }, background: styleInputs.barBackground.value },
+    caption,
+    title: `${FORMATS[currentFormat].name} barcode for ${styleInputs.payload.value.trim()}`,
+  };
+}
+
 function note(text, isError) {
   const item = document.createElement('li');
   item.textContent = text;
@@ -289,7 +258,9 @@ function note(text, isError) {
 
 function renderStyled() {
   if (!api) return;
-  const { svg, parts, report } = styledQr(api, styleInputs.url.value.trim(), readStyle());
+  const data = styleInputs.payload.value.trim();
+  const isQr = currentFormat === 'qr';
+  const { svg, parts = null, report } = isQr ? styledQr(api, data, readStyle()) : styledBarcode(api, currentFormat, data, readBarStyle());
   styleSvg = svg ?? '';
   styleParts = parts;
   styleInputs.notes.replaceChildren(...report.errors.map((text) => note(text, true)), ...report.warnings.map((text) => note(text, false)));
@@ -298,15 +269,29 @@ function renderStyled() {
   if (report.ok) {
     styleInputs.preview.innerHTML = svg;
     styleInputs.badge.textContent = `✓ SCANS · SCORE ${report.score}`;
-    styleInputs.summary.textContent = `LEVEL ${report.level} · VERSION ${report.version} · PRINT ≥ ${report.print.minWidthMm} MM`;
+    styleInputs.summary.textContent = isQr
+      ? `LEVEL ${report.level} · VERSION ${report.version} · PRINT ≥ ${report.print.minWidthMm} MM`
+      : `${report.width} MODULES · PRINT ≥ ${report.print.minWidthMm} MM WIDE`;
   } else {
     styleInputs.preview.replaceChildren();
     styleInputs.badge.textContent = '✕ WILL NOT SCAN';
     styleInputs.summary.textContent = 'Fix the notes above to download';
   }
   styleInputs.download.disabled = styleInputs.downloadPng.disabled = styleInputs.downloadCanva.disabled = !report.ok;
-  const kit = Boolean(styleLogo);
+  const kit = isQr && Boolean(styleLogo);
   styleInputs.downloadCanva.hidden = styleInputs.canvaHint.hidden = !kit;
+}
+
+function setFormat(format) {
+  contents[currentFormat] = styleInputs.payload.value;
+  currentFormat = format;
+  const { name, maxLength, hint } = FORMATS[format];
+  styleInputs.payload.maxLength = maxLength;
+  styleInputs.payload.value = contents[format];
+  styleInputs.hint.textContent = hint;
+  styleInputs.previewType.textContent = name;
+  styleInputs.qrStyle.hidden = format !== 'qr';
+  styleInputs.barStyle.hidden = format === 'qr';
 }
 
 function scheduleStyled() {
@@ -376,7 +361,8 @@ function sheet(width, height) {
 
 const toPng = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
 
-async function svgToPng(markup, width, height) {
+async function svgToPng(markup) {
+  const [, width, height] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(markup).map(Number);
   const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
   try {
     const image = await loadImage(url);
@@ -408,21 +394,21 @@ async function logoSheet({ width, height, logo }) {
 
 function downloadStyled() {
   if (!styleSvg) return;
-  saveFile(new Blob([styleSvg], { type: 'image/svg+xml;charset=utf-8' }), 'symbology-business-card.svg');
+  saveFile(new Blob([styleSvg], { type: 'image/svg+xml;charset=utf-8' }), `symbology-${currentFormat}.svg`);
 }
 
 async function downloadStyledPng() {
-  if (!styleSvg || !styleParts) return;
-  saveFile(await svgToPng(styleSvg, styleParts.width, styleParts.height), 'symbology-business-card.png');
+  if (!styleSvg) return;
+  saveFile(await svgToPng(styleSvg), `symbology-${currentFormat}.png`);
 }
 
 async function downloadCanvaKit() {
   if (!styleParts?.logo) return;
   const parts = styleParts;
   const logo = await logoSheet(parts);
-  saveFile(new Blob([parts.svg], { type: 'image/svg+xml;charset=utf-8' }), 'symbology-business-card-canva.svg');
+  saveFile(new Blob([parts.svg], { type: 'image/svg+xml;charset=utf-8' }), 'symbology-qr-canva.svg');
   // A beat between the two, so browsers treat them as two downloads rather than a burst.
-  setTimeout(() => saveFile(logo, 'symbology-business-card-logo.png'), 300);
+  setTimeout(() => saveFile(logo, 'symbology-qr-logo.png'), 300);
 }
 
 const reportDownloadError = (error) => {
@@ -431,6 +417,11 @@ const reportDownloadError = (error) => {
 
 styleInputs.form.addEventListener('input', (event) => {
   if (event.target === styleInputs.logo) return;
+  if (event.target === styleInputs.format) setFormat(styleInputs.format.value);
+  if (event.target === styleInputs.barHeight) styleInputs.barHeightValue.textContent = styleInputs.barHeight.value;
+  if (event.target === styleInputs.barColour && !fadeTouched) styleInputs.barFade.value = styleInputs.barColour.value;
+  if (event.target === styleInputs.barFade) fadeTouched = styleInputs.barFade.value !== styleInputs.barColour.value;
+  if (event.target === styleInputs.barNoCaption) styleInputs.barCaption.disabled = styleInputs.barNoCaption.checked;
   if (event.target === styleInputs.logoSize) styleInputs.logoSizeValue.textContent = `${styleInputs.logoSize.value}%`;
   if (event.target === styleInputs.preset) {
     [styleInputs.foreground.value, styleInputs.eyeColour.value, styleInputs.background.value] = PRESET_COLOURS[styleInputs.preset.value];
@@ -477,25 +468,14 @@ async function initialize() {
     // The hero cards are the easter eggs: a fresh random pair on every load.
     const qrEgg = heroQrEgg(api, $('#hero-qr'));
     heroBarcodeEgg(api, $('#hero-bar'), qrEgg);
-    elements.preview.replaceChildren();
-    elements.previewSize.textContent = 'Ready when you are';
-    elements.generate.disabled = false;
-    makeCode();
     renderStyled();
   } catch (error) {
-    elements.preview.textContent = 'The demo engine could not load. Refresh the page or check the project build.';
-    elements.previewSize.textContent = 'Engine unavailable';
-    elements.generate.disabled = true;
+    styleInputs.preview.textContent = 'The demo engine could not load. Refresh the page or check the project build.';
+    styleInputs.summary.textContent = 'Engine unavailable';
     elements.scanStatus.textContent = `Could not load WebAssembly: ${error.message}`;
   }
 }
 
-elements.format.addEventListener('change', () => {
-  setFormatHint();
-  makeCode();
-});
-elements.generate.addEventListener('click', makeCode);
-elements.download.addEventListener('click', downloadSvg);
 elements.imageFile.addEventListener('change', (event) => loadImageFile(event.target.files[0]));
 elements.cameraStart.addEventListener('click', startCamera);
 elements.cameraStop.addEventListener('click', stopCamera);
@@ -510,6 +490,6 @@ elements.copyResult.addEventListener('click', async () => {
 });
 elements.scanNow.addEventListener('click', scanCamera);
 window.addEventListener('pagehide', stopCamera);
-setFormatHint();
-elements.generate.disabled = true;
+// Browsers restore form fields on reload; start from QR so the page and its state agree.
+styleInputs.format.value = 'qr';
 initialize();
