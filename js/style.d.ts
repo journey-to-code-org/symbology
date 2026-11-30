@@ -63,9 +63,23 @@ export interface StyleReport {
   print?: { widthModules: number; minWidthMm: number };
 }
 
+export interface StyledParts {
+  svg: string;
+  /** The viewBox size. */
+  width: number;
+  height: number;
+  /** The logo's data URI and square box in viewBox units, or null without a logo. */
+  logo: { href: string; shape: 'circle' | 'square'; x: number; y: number; size: number } | null;
+}
+
 export interface StyledResult {
   /** The SVG, or null when `report.ok` is false. */
   svg: string | null;
+  /**
+   * The code split for editors that refuse an SVG with an image inside (Canva): `svg` leaves the
+   * logo area as its blank plate; `logo` says what goes there, in viewBox units. Null when `svg` is.
+   */
+  parts: StyledParts | null;
   report: StyleReport;
   layout: Layout | null;
   /** The normalized style, or null when it was invalid. */

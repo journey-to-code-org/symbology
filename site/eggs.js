@@ -16,7 +16,7 @@ const egg = (slug, fields) => ({ slug, url: `${SITE_BASE}egg/${slug}/`, code: `E
 export const EGGS = [
   egg('hive', {
     name: 'Ticket to the hive',
-    note: 'Honeycomb modules, a hex-grid background: the bees approve.',
+    note: 'Diamond modules in a honey-brown glow, leaf-shaped eyes on cream paper: the bees approve.',
     style: { preset: 'liquid', modules: { shape: 'diamond', scale: 0.9 }, eyes: { frame: 'leaf', ball: 'diamond' }, colors: { foreground: { type: 'radial', stops: ['#3d2b00', '#8a6a00'] }, eyeBall: '#7a5c00', background: '#fff8dc' }, frame: { text: 'BZZ · SCAN ME', color: '#1f1600', textColor: '#ffd23f' }, title: 'Easter egg: hive ticket' },
     bar: { colors: { bars: { type: 'linear', stops: ['#3d2b00', '#7a5c00'] }, background: '#fff8dc' }, ends: 'round', caption: 'BZZ' },
   }),

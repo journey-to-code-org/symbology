@@ -171,6 +171,7 @@ h2 { margin-bottom: 0; font: 600 clamp(27px, 3.4vw, 40px)/1.1 var(--display); le
 .preview-bottom { color: var(--muted-2); font-size: 9px; letter-spacing: 0; }
 .download-button, .copy-button { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--ink-2); background: var(--surface); cursor: pointer; font-size: 10px; font-weight: 700; }
 .download-button:hover, .copy-button:hover { border-color: var(--accent); }
+.download-group { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 
 .scan-section { padding-top: 70px; }
 .scanner { grid-template-columns: .74fr 1.26fr; }

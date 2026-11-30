@@ -1,13 +1,19 @@
 // Writes one landing page per easter egg into site/egg/<slug>/index.html, from the same data that
-// draws its code (site/eggs.js), so the page a code opens always matches the code. Run it after
-// changing an egg: `node scripts/eggs.mjs`. The Pages build copies the result with the rest of site/.
+// draws its code (site/eggs.js), so the page a code opens always matches the code. Each page shows
+// the egg's own QR code, drawn and verified here, as static SVG. Run it after changing an egg:
+// `node scripts/eggs.mjs` (needs the WebAssembly build, or $SYMBOLOGY_WASM). The Pages build
+// copies the result with the rest of site/.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EGGS, SITE_BASE } from '../../site/eggs.js';
+import { loadQr } from '../qr.js';
+import { styledQr } from '../style.js';
 
-const siteRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../site');
+const here = dirname(fileURLToPath(import.meta.url));
+const siteRoot = resolve(here, '../../site');
+const wasmPath = process.env.SYMBOLOGY_WASM ?? resolve(here, '../../target/wasm32-unknown-unknown/release/symbology.wasm');
 
 const escape = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -19,7 +25,14 @@ function palette(egg) {
   return { ink, paper };
 }
 
-export function eggPage(egg, index) {
+/** The egg's QR code, as the hero card draws it. Throws if it does not verify. */
+export function eggSvg(qr, egg) {
+  const { svg, report } = styledQr(qr, egg.url, egg.style);
+  if (!report.ok) throw new Error(`egg ${egg.slug}: ${report.errors.join('; ')}`);
+  return svg;
+}
+
+export function eggPage(egg, index, svg) {
   const { ink, paper } = palette(egg);
   const others = EGGS.filter((other) => other !== egg);
   const next = others[index % others.length];
@@ -43,11 +56,14 @@ export function eggPage(egg, index) {
       a.button { padding: 11px 16px; border-radius: 4px; border: 1px solid currentColor; color: inherit; text-decoration: none; font-weight: 700; font-size: 14px; }
       a.button.solid { background: var(--egg-ink); color: var(--egg-paper); border-color: var(--egg-ink); }
       a.button:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+      .code { width: min(260px, 70vw); margin: 0 auto 22px; }
+      .code svg { display: block; width: 100%; height: auto; }
     </style>
   </head>
   <body>
     <main>
       <p class="kicker">Symbology easter egg</p>
+      <figure class="code">${svg}</figure>
       <h1>${escape(egg.name)}</h1>
       <p>${escape(egg.note)}</p>
       <div class="actions">
@@ -97,9 +113,10 @@ mkdirSync(resolve(siteRoot, 'hero'), { recursive: true });
 writeFileSync(resolve(siteRoot, 'hero', 'index.html'), heroPage());
 console.log('wrote hero/index.html');
 
+const qr = await loadQr(readFileSync(wasmPath));
 for (const [index, egg] of EGGS.entries()) {
   const dir = resolve(siteRoot, 'egg', egg.slug);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(resolve(dir, 'index.html'), eggPage(egg, index));
+  writeFileSync(resolve(dir, 'index.html'), eggPage(egg, index, eggSvg(qr, egg)));
   console.log(`wrote egg/${egg.slug}/index.html`);
 }
