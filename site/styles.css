@@ -216,6 +216,37 @@ h2 { margin-bottom: 0; font: 600 clamp(27px, 3.4vw, 40px)/1.1 var(--display); le
 .optional { color: var(--muted-2); letter-spacing: 0; }
 .style-group { min-width: 0; margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); }
 .style-group[hidden] { display: none; }
+.ai-panel { margin: 0 0 16px; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: 5px; background: var(--surface-2); }
+.ai-panel > summary { cursor: pointer; color: var(--ink); font-size: 12px; font-weight: 700; }
+.ai-panel[open] > summary { margin-bottom: 6px; }
+.ai-panel textarea { min-height: 58px; }
+.ai-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.ai-actions .text-button { margin: 0; }
+.ai-design { width: auto; }
+.ai-status { margin: 10px 0 6px; }
+.ai-status.is-error { color: var(--error); }
+.ai-status:empty { display: none; }
+.ai-hosted[hidden], .ai-signin[hidden], .ai-account[hidden], .ai-settings[hidden], .ai-progress[hidden] { display: none; }
+.ai-mode { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 10px; font-size: 11px; color: var(--ink); }
+.ai-mode label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.ai-mode input { accent-color: var(--focus); }
+.ai-signin-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.ai-signin-buttons .button { padding: 9px 12px; font-size: 12px; }
+.ai-account-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 8px; color: var(--muted); font-size: 11px; }
+.ai-account-row strong { color: var(--ink); }
+.ai-account-row .text-button { margin: 0; }
+.ai-quota { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.ai-quota-pip { height: 8px; border-radius: 4px; background: var(--line); }
+.ai-quota-pip.is-left { background: var(--green); }
+.ai-quota-text { margin: 6px 0 10px; }
+.ai-quota.is-empty + .ai-quota-text { color: var(--error); }
+.ai-progress { height: 6px; margin: 12px 0 0; overflow: hidden; border-radius: 3px; background: var(--line); }
+.ai-progress span { display: block; width: 0; height: 100%; border-radius: 3px; background: var(--green); transition: width .25s linear; }
+.ai-settings { margin-top: 10px; }
+.ai-settings > summary { cursor: pointer; color: var(--muted); font-size: 11px; }
+.ai-settings[open] > summary { margin-bottom: 10px; }
+.styler .tool-controls input[type="password"] { width: 100%; margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); background: var(--surface-2); font-size: 13px; }
+.ai-settings .field-row input[type="text"] { margin-top: 8px; padding: 10px; font-size: 12px; }
 .check-label { display: flex; align-items: center; gap: 7px; margin: 10px 0 4px; color: var(--muted); font-size: 11px; cursor: pointer; }
 .check-label input { accent-color: var(--focus); }
 .input-label { display: block; margin-top: 4px; }

@@ -295,6 +295,15 @@ caption. A badge shows whether the code scans and the smallest safe print size.
 Downloads (SVG, PNG, and a Canva kit for a QR code with a logo) stay disabled
 until the design verifies.
 
+**Describe it** asks a language model for the design instead: type a brief (or
+press Surprise me) and it fills in the controls with a verified design you can
+keep adjusting. Signed in with GitHub or Google, visitors get 3 designs a day
+from the Symbology AI service ([`worker/`](./worker/), a Cloudflare Worker that
+keeps the Claude key and counts each account and each household). Or they can
+use their own API key (Anthropic, OpenAI or an OpenAI-compatible endpoint): the
+brief and content then go from the page straight to that provider, and the key
+is kept only if they tick Remember.
+
 Open `http://localhost:8000/site/`. GitHub Pages deployment is handled by
 `.github/workflows/pages.yml` on pushes to `main`.
 

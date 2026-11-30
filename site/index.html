@@ -2,6 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    <!-- The AI service (worker/); filled in on deploy from the AI_SERVICE_URL repository variable. -->
+    <meta name="symbology-ai-service" content="__AI_SERVICE__">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f5f4ee">
     <meta name="description" content="Generate and scan QR codes and linear barcodes in your browser, powered by dependency-free Rust and WebAssembly.">
@@ -77,6 +79,59 @@
             <label class="field-label input-label" for="payload">YOUR CONTENT</label>
             <textarea id="payload" rows="2" maxlength="213" spellcheck="false">https://example.com/jane-doe?ref=card</textarea>
             <p id="format-hint" class="field-hint">A link or any text, up to 213 bytes. Under 58 bytes leaves room for a logo; shorter is sturdier.</p>
+            <details id="ai-panel" class="ai-panel">
+              <summary><span aria-hidden="true">✳</span> Describe it <span class="optional">(AI, optional)</span></summary>
+              <div id="ai-hosted" class="ai-hosted" hidden>
+                <div class="ai-mode" role="radiogroup" aria-label="Who runs the AI">
+                  <label><input type="radio" name="ai-mode" value="hosted" checked> Symbology AI <span class="optional">(sign in, 3 a day)</span></label>
+                  <label><input type="radio" name="ai-mode" value="own"> My own key</label>
+                </div>
+                <div id="ai-signin" class="ai-signin">
+                  <p class="field-hint">Sign in to get 3 free designs a day. One sign-in per household: designs from the same internet connection share the 3.</p>
+                  <div class="ai-signin-buttons">
+                    <a id="ai-signin-github" class="button button-outline" href="#">Sign in with GitHub</a>
+                    <a id="ai-signin-google" class="button button-outline" href="#">Sign in with Google</a>
+                  </div>
+                </div>
+                <div id="ai-account" class="ai-account" hidden>
+                  <div class="ai-account-row"><span>Signed in as <strong id="ai-user"></strong></span><button id="ai-signout" class="text-button" type="button">Sign out</button></div>
+                  <div id="ai-quota" class="ai-quota" role="meter" aria-label="Designs left today" aria-valuemin="0" aria-valuemax="3" aria-valuenow="3">
+                    <span class="ai-quota-pip"></span><span class="ai-quota-pip"></span><span class="ai-quota-pip"></span>
+                  </div>
+                  <p id="ai-quota-text" class="field-hint ai-quota-text">Checking today's designs…</p>
+                </div>
+              </div>
+              <label class="field-label input-label" for="ai-brief">YOUR BRIEF</label>
+              <textarea id="ai-brief" rows="2" maxlength="1000" spellcheck="true" placeholder="Elegant navy and gold for a law firm's business card"></textarea>
+              <div class="ai-actions">
+                <button id="ai-surprise" class="text-button" type="button">Surprise me</button>
+                <button id="ai-design" class="button button-green ai-design" type="button">Design it <span aria-hidden="true">↗</span></button>
+              </div>
+              <div id="ai-progress" class="ai-progress" role="progressbar" aria-label="Designing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span></span></div>
+              <p id="ai-status" class="field-hint ai-status" aria-live="polite"></p>
+              <button id="ai-undo" class="text-button" type="button" hidden>Undo AI design</button>
+              <details id="ai-settings" class="ai-settings">
+                <summary>Model and key</summary>
+                <div class="field-row">
+                  <label class="field-label">PROVIDER
+                    <select id="ai-provider">
+                      <option value="anthropic">Anthropic</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="openai-compatible">OpenAI-compatible</option>
+                    </select>
+                  </label>
+                  <label class="field-label">MODEL
+                    <input id="ai-model" type="text" spellcheck="false" autocomplete="off" value="claude-opus-5-5">
+                  </label>
+                </div>
+                <label class="field-label input-label" for="ai-key">API KEY</label>
+                <input id="ai-key" type="password" spellcheck="false" autocomplete="off" placeholder="Your own key">
+                <label class="field-label input-label" for="ai-base">BASE URL <span class="optional">(optional: a proxy, or required for OpenAI-compatible)</span></label>
+                <input id="ai-base" type="text" spellcheck="false" autocomplete="off" placeholder="https://your-proxy.example/v1">
+                <label class="check-label"><input id="ai-remember" type="checkbox"> Remember on this device</label>
+                <p class="field-hint">With your own key, your brief and content go straight from this page to the provider you pick. Nothing goes to us. Unless you tick Remember, the key is forgotten when you leave the page. The design is drawn here and checked before you can download it.</p>
+              </details>
+            </details>
             <fieldset id="qr-style" class="style-group">
               <legend class="visually-hidden">QR code style</legend>
               <div class="field-row">
