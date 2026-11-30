@@ -471,25 +471,43 @@ function paintDefinition(paint, id) {
   return `<linearGradient id="${id}" x1="${num(0.5 - dx)}" y1="${num(0.5 - dy)}" x2="${num(0.5 + dx)}" y2="${num(0.5 + dy)}">${stops}</linearGradient>`;
 }
 
+/**
+ * A short suffix for the ids inside one drawing. SVGs inlined in one page share an id space, so
+ * two codes with `symbology-paint-2` would both use whichever gradient comes first. The suffix
+ * comes from the drawing itself: the same code always gets the same ids, different codes differ.
+ */
+function idSuffix(text) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
 function toSvg(drawing, style, pixelSize, { withLogo = true } = {}) {
   const { width, height, groups, logoBox } = drawing;
   const defs = [];
   const body = [];
+  const paths = groups.map((group) => group.shapes.map(shapePath).join(''));
+  // From the paths and paints only, so a code and its logo-free part share their ids.
+  const suffix = idSuffix(groups.map((group, index) => `${JSON.stringify(group.paint)}${paths[index]}`).join('|'));
   groups.forEach((group, index) => {
     if (!group.shapes.length) return;
     let fill = hex(group.paint.stops[0]);
     if (group.paint.type !== 'solid') {
-      const id = `symbology-paint-${index}`;
+      const id = `symbology-paint-${index}-${suffix}`;
       defs.push(paintDefinition(group.paint, id));
       fill = `url(#${id})`;
     }
-    body.push(`<path fill="${fill}" fill-rule="evenodd" d="${group.shapes.map(shapePath).join('')}"/>`);
+    body.push(`<path fill="${fill}" fill-rule="evenodd" d="${paths[index]}"/>`);
   });
   if (withLogo && logoBox && style.logo.href) {
     const { x, y, size } = logoBox;
     const round = style.logo.shape === 'circle';
-    if (round) defs.push(`<clipPath id="symbology-logo-clip"><circle cx="${num(x + size / 2)}" cy="${num(y + size / 2)}" r="${num(size / 2)}"/></clipPath>`);
-    body.push(`<image href="${escapeXml(style.logo.href)}" x="${num(x)}" y="${num(y)}" width="${num(size)}" height="${num(size)}" preserveAspectRatio="xMidYMid meet"${round ? ' clip-path="url(#symbology-logo-clip)"' : ''}/>`);
+    const clip = `symbology-logo-clip-${suffix}`;
+    if (round) defs.push(`<clipPath id="${clip}"><circle cx="${num(x + size / 2)}" cy="${num(y + size / 2)}" r="${num(size / 2)}"/></clipPath>`);
+    body.push(`<image href="${escapeXml(style.logo.href)}" x="${num(x)}" y="${num(y)}" width="${num(size)}" height="${num(size)}" preserveAspectRatio="xMidYMid meet"${round ? ` clip-path="url(#${clip})"` : ''}/>`);
   }
   if (style.frame) {
     const { text, textColor } = style.frame;
@@ -880,15 +898,16 @@ function barcodeSvgMarkup(width, style, caption, geometry) {
   const { height } = style;
   const fontSize = caption ? Math.min(CAPTION_SIZE, (width * 1.6) / caption.length) : 0;
   const total = BAR_PAD + height + (caption ? fontSize + 3 : 0) + BAR_PAD;
-  let fill = hex(style.colors.bars.stops[0]);
-  let defs = '';
-  if (style.colors.bars.type !== 'solid') {
-    defs = `<defs>${paintDefinition(style.colors.bars, 'symbology-bars')}</defs>`;
-    fill = 'url(#symbology-bars)';
-  }
   const path = geometry.shapes
     .map(({ x, w, top, bottom, r }) => shapePath(rect(x, BAR_PAD + top, w, bottom - top, Array(4).fill(Math.min(r, w / 2)))))
     .join('');
+  let fill = hex(style.colors.bars.stops[0]);
+  let defs = '';
+  if (style.colors.bars.type !== 'solid') {
+    const id = `symbology-bars-${idSuffix(`${JSON.stringify(style.colors.bars)}${path}`)}`;
+    defs = `<defs>${paintDefinition(style.colors.bars, id)}</defs>`;
+    fill = `url(#${id})`;
+  }
   const label = style.title ? ` role="img" aria-label="${escapeXml(style.title)}"` : ' aria-hidden="true"';
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(width)} ${num(total)}"${label}>` +

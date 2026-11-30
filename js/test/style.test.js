@@ -54,7 +54,7 @@ test('parts split the logo out for editors that refuse an image inside an SVG', 
   const { svg, parts } = styledQr(qr, URL_, { logo: { svg: LOGO, shape: 'circle' }, frame: { text: 'SCAN ME' } });
   assert.match(svg, /<image /);
   assert.doesNotMatch(parts.svg, /<image |clip-path|data:/, 'no image, so Canva opens it');
-  const withoutImage = svg.replace(/<clipPath id="symbology-logo-clip">.*?<\/clipPath>/, '').replace('<defs></defs>', '').replace(/<image [^>]*\/>/, '');
+  const withoutImage = svg.replace(/<clipPath id="symbology-logo-clip-[0-9a-z]+">.*?<\/clipPath>/, '').replace('<defs></defs>', '').replace(/<image [^>]*\/>/, '');
   assert.ok(parts.svg === withoutImage, 'the same drawing, minus the image (the plate stays as the blank logo area)');
   const viewBox = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(parts.svg).slice(1).map(Number);
   assert.deepEqual([parts.width, parts.height], viewBox);
@@ -188,7 +188,7 @@ test('styled barcodes: every format and bar shape reads back, and bad styles are
       assert.equal(report.data, expected);
       assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
       assert.match(svg, /aria-label="Ticket"/);
-      assert.match(svg, /<linearGradient id="symbology-bars"/);
+      assert.match(svg, /<linearGradient id="symbology-bars-[0-9a-z]+"/);
       assert.ok(svg.includes(`>${expected}</text>`), 'the caption defaults to what a scanner reads');
     }
   }
@@ -213,4 +213,16 @@ test('without a logo, a QR code skips the logo-size advice', () => {
   const long = `https://example.com/${'a'.repeat(60)}`;
   assert.doesNotMatch(styledQr(qr, long, {}).report.warnings.join('\n'), /bytes/);
   assert.match(styledQr(qr, long, { logo: { svg: LOGO, size: 0.1 } }).report.warnings.join('\n'), /bytes/);
+});
+
+test('ids inside a drawing are its own, so codes can share a page', () => {
+  const ids = (svg) => [...svg.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
+  const gradient = (stops) => ({ colors: { foreground: { type: 'linear', stops }, background: '#ffffff' } });
+  const a = styledQr(qr, URL_, gradient(['#0b2545', '#5a1e3c'])).svg;
+  const b = styledQr(qr, URL_, gradient(['#7a1f5c', '#5a1e3c'])).svg;
+  assert.ok(ids(a).length > 0);
+  assert.deepEqual(ids(a), ids(styledQr(qr, URL_, gradient(['#0b2545', '#5a1e3c'])).svg), 'the same code gets the same ids');
+  assert.ok(ids(a).every((id) => !ids(b).includes(id)), 'different codes do not collide');
+  const bars = (stops) => styledBarcode(qr, 'code128', 'A1', { colors: { bars: { type: 'linear', stops } } }).svg;
+  assert.notDeepEqual(ids(bars(['#0b2545', '#5a1e3c'])), ids(bars(['#7a1f5c', '#5a1e3c'])));
 });
