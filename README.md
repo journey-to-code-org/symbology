@@ -295,6 +295,13 @@ caption. A badge shows whether the code scans and the smallest safe print size.
 Downloads (SVG, PNG, and a Canva kit for a QR code with a logo) stay disabled
 until the design verifies.
 
+**Describe it** asks a language model for the design instead: type a brief (or
+press Surprise me) and it fills in the controls with a verified design you can
+keep adjusting. It uses your own API key (Anthropic, OpenAI or an
+OpenAI-compatible endpoint), or a proxy you host at the base URL. The brief and
+content go from the page straight to that provider, and the key is kept only if
+you tick Remember.
+
 Open `http://localhost:8000/site/`. GitHub Pages deployment is handled by
 `.github/workflows/pages.yml` on pushes to `main`.
 

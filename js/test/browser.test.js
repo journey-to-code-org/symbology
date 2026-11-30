@@ -32,6 +32,7 @@ before(async () => {
     if (path === '/dist/symbology-code.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(zubraElement);
     if (path === '/assets/qr.js' || path === '/qr.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(loader);
     if (path === '/assets/style.js' || path === '/style.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(styleModule);
+    if (path === '/assets/ai.js' || path === '/assets/schema.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(readFileSync(fileURLToPath(new URL(`..${path.slice(7)}`, import.meta.url))));
     if (path === '/logo.svg') return res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(LOGO_SVG);
     if (path === '/assets/symbology.wasm' || path === '/symbology.wasm') return res.writeHead(200, { 'content-type': 'application/wasm' }).end(wasm);
     res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>qr</title>');
@@ -419,6 +420,135 @@ test('the studio styles every barcode format, reads it back, and downloads it as
   await page.waitForFunction(() => document.querySelector('#style-badge')?.classList.contains('is-bad'));
   assert.match(await page.locator('#style-notes').textContent(), /EAN-13 takes 12 digits/);
   assert.equal(await page.locator('#style-download').isEnabled(), false);
+});
+
+/** Answer the page's Claude calls with `replies` in turn, and record each request. */
+async function fakeClaude(page, replies, { status = 200 } = {}) {
+  const requests = [];
+  await page.route('https://api.anthropic.com/v1/messages', async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+    requests.push({ headers: request.headers(), body: JSON.parse(request.postData()) });
+    const text = replies[Math.min(requests.length - 1, replies.length - 1)];
+    const body = status === 200 ? { content: [{ type: 'text', text }], stop_reason: 'end_turn' } : { error: { message: text } };
+    await route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  });
+  return requests;
+}
+
+test('Describe it: the model designs the code, the page verifies it, and controls adjust it', { skip: !chrome && 'no Chrome' }, async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const requests = await fakeClaude(page, [
+    JSON.stringify({ colors: { foreground: '#eeeeee', background: '#ffffff' } }),
+    JSON.stringify({ modules: { shape: 'dot', scale: 0.9 }, eyes: { frame: 'circle', ball: 'leaf' }, colors: { foreground: { type: 'linear', angle: 45, stops: ['#0b2545', '#5a1e3c'] }, eyeBall: '#8d6a00', background: '#fffaf0' }, frame: { text: 'SEE OUR WORK', color: '#0b2545', textColor: '#fffaf0' }, title: 'Law firm card' }),
+  ]);
+  await page.goto(`${base}/symbology/`);
+  await studioOk(page);
+  await page.locator('#ai-panel summary').first().click();
+
+  // Nothing is sent without a brief and a key.
+  await page.locator('#ai-design').click();
+  assert.match(await page.locator('#ai-status').textContent(), /Describe the look/);
+  await page.locator('#ai-surprise').click();
+  assert.ok((await page.locator('#ai-brief').inputValue()).length > 10, 'Surprise me fills the brief');
+  await page.locator('#ai-design').click();
+  assert.match(await page.locator('#ai-status').textContent(), /API key/);
+  assert.equal(await page.locator('#ai-key').isVisible(), true, 'the settings open to ask for it');
+  assert.equal(requests.length, 0);
+
+  await page.locator('#ai-brief').fill('Elegant navy and gold for a law firm');
+  await page.locator('#ai-key').fill('sk-ant-test');
+  await page.locator('#ai-design').click();
+  await page.waitForFunction(() => /verified/.test(document.querySelector('#ai-status').textContent));
+  assert.match(await page.locator('#ai-status').textContent(), /after 2 tries/, 'the refused first proposal went back to the model');
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].headers['x-api-key'], 'sk-ant-test');
+  assert.equal(requests[0].headers['anthropic-dangerous-direct-browser-access'], 'true');
+  assert.equal(requests[0].body.model, 'claude-opus-5-5');
+  assert.match(requests[0].body.messages[0].content, /Brief: Elegant navy and gold/);
+  assert.match(requests[1].body.messages.at(-1).content, /contrast/);
+
+  // The design is drawn (gradient kept), and the controls show what they can.
+  await studioOk(page);
+  const preview = () => page.locator('#style-preview').innerHTML();
+  assert.match(await preview(), /linearGradient/);
+  assert.match(await preview(), /SEE OUR WORK/);
+  assert.equal(await page.locator('#style-shape').inputValue(), 'dot');
+  assert.equal(await page.locator('#style-eye-frame').inputValue(), 'circle');
+  assert.equal(await page.locator('#style-foreground').inputValue(), '#0b2545');
+  assert.equal(await page.locator('#style-frame-text').inputValue(), 'SEE OUR WORK');
+
+  // Changing one control overrides only that part.
+  await page.locator('#style-shape').selectOption('square');
+  await studioOk(page);
+  assert.match(await preview(), /linearGradient/, 'the gradient survives a shape change');
+  await page.locator('#style-foreground').evaluate((input) => { input.value = '#123456'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.waitForFunction(() => !/linearGradient/.test(document.querySelector('#style-preview').innerHTML));
+  await studioOk(page);
+
+  // Undo puts the controls back as they were.
+  await page.locator('#ai-undo').click();
+  await studioOk(page);
+  assert.equal(await page.locator('#style-shape').inputValue(), '');
+  assert.equal(await page.locator('#style-frame-text').inputValue(), '');
+  assert.equal(await page.locator('#ai-undo').isVisible(), false);
+
+  // The key is not kept unless asked.
+  assert.equal(await page.evaluate(() => localStorage.getItem('symbology-ai')), null);
+  await page.locator('#ai-remember').check();
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('symbology-ai'))).key, 'sk-ant-test');
+  await page.reload();
+  await studioOk(page);
+  assert.equal(await page.locator('#ai-key').inputValue(), 'sk-ant-test');
+  await page.locator('#ai-panel summary').first().click();
+  await page.locator('#ai-settings summary').click();
+  await page.locator('#ai-remember').uncheck();
+  assert.equal(await page.evaluate(() => localStorage.getItem('symbology-ai')), null);
+  await context.close();
+});
+
+test('Describe it designs barcodes too, and explains provider errors', { skip: !chrome && 'no Chrome' }, async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const requests = await fakeClaude(page, [JSON.stringify({ bars: 'skyline', height: 60, colors: { bars: { type: 'linear', stops: ['#7a1f5c', '#a33a28'] }, background: '#fff4ec' }, caption: 'GOLDEN HOUR' })]);
+  await page.goto(`${base}/symbology/`);
+  await studioOk(page);
+  await page.locator('#format').selectOption('code128');
+  await studioOk(page);
+  await page.locator('#ai-panel summary').first().click();
+  await page.locator('#ai-brief').fill('A festival wristband at sunset');
+  await page.locator('#ai-settings summary').click();
+  await page.locator('#ai-key').fill('sk-ant-test');
+  await page.locator('#ai-design').click();
+  await page.waitForFunction(() => /verified/.test(document.querySelector('#ai-status').textContent));
+  assert.match(requests[0].body.system, /linear barcodes/);
+  assert.match(requests[0].body.messages[0].content, /Format: Code 128/);
+  await studioOk(page);
+  assert.equal(await page.locator('#bar-shape').inputValue(), 'skyline');
+  assert.equal(await page.locator('#bar-colour').inputValue(), '#7a1f5c');
+  assert.equal(await page.locator('#bar-fade').inputValue(), '#a33a28');
+  assert.equal(await page.locator('#bar-caption').inputValue(), 'GOLDEN HOUR');
+  assert.match(await page.locator('#style-preview').innerHTML(), /GOLDEN HOUR/);
+  // Switching format sets the barcode design aside.
+  await page.locator('#format').selectOption('qr');
+  assert.equal(await page.locator('#ai-undo').isVisible(), false);
+  await context.close();
+
+  const failing = await browser.newContext();
+  const errorPage = await failing.newPage();
+  await fakeClaude(errorPage, ['invalid x-api-key'], { status: 401 });
+  await errorPage.goto(`${base}/symbology/`);
+  await studioOk(errorPage);
+  await errorPage.locator('#ai-panel summary').first().click();
+  await errorPage.locator('#ai-brief').fill('anything');
+  await errorPage.locator('#ai-settings summary').click();
+  await errorPage.locator('#ai-key').fill('bad');
+  await errorPage.locator('#ai-design').click();
+  await errorPage.waitForFunction(() => document.querySelector('#ai-status').classList.contains('is-error'));
+  assert.match(await errorPage.locator('#ai-status').textContent(), /401: invalid x-api-key/);
+  assert.match(await errorPage.locator('#ai-design').textContent(), /Design it/, 'the button is ready again');
+  await failing.close();
 });
 
 test('the demo re-encodes a WebP logo, which Canva cannot open inside an SVG', { skip: !chrome && 'no Chrome' }, async () => {

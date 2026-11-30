@@ -191,6 +191,17 @@ const styleInputs = {
   downloadPng: $('#style-download-png'),
   downloadCanva: $('#style-download-canva'),
   canvaHint: $('#style-canva-hint'),
+  aiPanel: $('#ai-panel'),
+  aiBrief: $('#ai-brief'),
+  aiSurprise: $('#ai-surprise'),
+  aiDesign: $('#ai-design'),
+  aiStatus: $('#ai-status'),
+  aiUndo: $('#ai-undo'),
+  aiProvider: $('#ai-provider'),
+  aiModel: $('#ai-model'),
+  aiKey: $('#ai-key'),
+  aiBase: $('#ai-base'),
+  aiRemember: $('#ai-remember'),
 };
 
 const MAX_LOGO_FILE = 150_000;
@@ -219,8 +230,49 @@ let styleParts = null;
 /** Width of the PNG downloads, in pixels: about 1500 dpi on a 4 cm business-card code. */
 const PNG_WIDTH = 2400;
 let styleTimer;
+// An AI design is kept whole, including what the controls cannot show (gradients, eye frame
+// colours, module scale); a control the visitor changes afterwards overrides its part of it.
+let aiDesign = null;
+const touched = new Set();
 
 function readStyle() {
+  const manual = readManualStyle();
+  if (!aiDesign || aiDesign.format !== 'qr') return manual;
+  const style = structuredClone(aiDesign.style);
+  style.colors ??= {};
+  const changed = (input) => touched.has(input);
+  if (changed(styleInputs.shape)) style.modules = { ...style.modules, shape: manual.modules?.shape };
+  if (changed(styleInputs.eyeFrame)) style.eyes = { ...style.eyes, frame: manual.eyes?.frame };
+  if (changed(styleInputs.eyeBall)) style.eyes = { ...style.eyes, ball: manual.eyes?.ball };
+  if (changed(styleInputs.foreground)) {
+    style.colors.foreground = manual.colors.foreground;
+    delete style.colors.eyeFrame;
+    if (style.frame) style.frame.color = manual.colors.foreground;
+  }
+  if (changed(styleInputs.eyeColour)) style.colors.eyeBall = manual.colors.eyeBall;
+  if (changed(styleInputs.background)) {
+    style.colors.background = manual.colors.background;
+    if (style.frame) style.frame.textColor = manual.colors.background;
+  }
+  if (changed(styleInputs.frameText)) {
+    if (manual.frame) style.frame = { ...style.frame, text: manual.frame.text, color: style.frame?.color ?? manual.frame.color, textColor: style.frame?.textColor ?? manual.frame.textColor };
+    else delete style.frame;
+  }
+  // The visitor's own logo image always wins; the AI chose only where and how big.
+  if (styleLogo) {
+    style.logo = { ...(style.logo ?? {}), ...styleLogo };
+    if (styleLogo.svg != null) delete style.logo.href;
+    else delete style.logo.svg;
+    if (changed(styleInputs.logoSize) || style.logo.size == null) style.logo.size = manual.logo.size;
+    if (changed(styleInputs.logoShape) || style.logo.shape == null) style.logo.shape = manual.logo.shape;
+  } else {
+    delete style.logo;
+  }
+  style.title = manual.title;
+  return style;
+}
+
+function readManualStyle() {
   const style = {
     preset: styleInputs.preset.value,
     colors: { foreground: styleInputs.foreground.value, eyeBall: styleInputs.eyeColour.value, background: styleInputs.background.value },
@@ -238,6 +290,21 @@ function readStyle() {
 }
 
 function readBarStyle() {
+  const manual = readManualBarStyle();
+  if (!aiDesign || aiDesign.format !== currentFormat) return manual;
+  const style = structuredClone(aiDesign.style);
+  style.colors ??= {};
+  const changed = (input) => touched.has(input);
+  if (changed(styleInputs.barShape)) style.bars = manual.bars;
+  if (changed(styleInputs.barHeight)) style.height = manual.height;
+  if (changed(styleInputs.barColour) || changed(styleInputs.barFade)) style.colors.bars = manual.colors.bars;
+  if (changed(styleInputs.barBackground)) style.colors.background = manual.colors.background;
+  if (changed(styleInputs.barCaption) || changed(styleInputs.barNoCaption)) style.caption = manual.caption;
+  style.title = manual.title;
+  return style;
+}
+
+function readManualBarStyle() {
   const [from, to] = [styleInputs.barColour.value, styleInputs.barFade.value];
   const caption = styleInputs.barNoCaption.checked ? false : styleInputs.barCaption.value.trim() || null;
   return {
@@ -283,6 +350,7 @@ function renderStyled() {
 }
 
 function setFormat(format) {
+  if (aiDesign && aiDesign.format !== format) clearAiDesign('');
   contents[currentFormat] = styleInputs.payload.value;
   currentFormat = format;
   const { name, maxLength, hint } = FORMATS[format];
@@ -415,8 +483,231 @@ const reportDownloadError = (error) => {
   styleInputs.summary.textContent = `Could not make that download: ${error.message}`;
 };
 
+// ---------------------------------------------------------------------------
+// Describe it: a language model proposes the style; the page draws and verifies it like any other.
+// The visitor's own key (or a proxy at the base URL) is used, straight from this page.
+// ---------------------------------------------------------------------------
+
+const AI_SETTINGS_KEY = 'symbology-ai';
+const AI_DEFAULT_MODELS = { anthropic: 'claude-opus-5-5', openai: '', 'openai-compatible': '' };
+const AI_INPUTS = new Set(['ai-brief', 'ai-provider', 'ai-model', 'ai-key', 'ai-base', 'ai-remember']);
+const SURPRISES = {
+  qr: [
+    'Elegant navy and gold for a law firm business card',
+    'A playful candy-shop look in raspberry and mint',
+    'Calm forest greens for a hiking club, with leaf-shaped eyes',
+    'Bold monochrome for a print magazine, crisp and editorial',
+    'Warm terracotta and sand for a ceramics studio',
+    'A neon arcade feel on pale paper, dots and round eyes',
+    'Deep ocean blues for a surf school, flowing and liquid',
+    'Soft lavender and plum for a wedding invitation',
+  ],
+  bar: [
+    'A festival wristband in sunset purple fading to orange',
+    'A no-nonsense warehouse label: classic, crisp and black',
+    'A bakery price tag in warm brown with rounded bars',
+    'A concert ticket with a skyline of bars in midnight blue',
+    'A library card in bottle green with a gentle wave',
+    'A boutique gift tag in deep plum with pill-shaped bars',
+  ],
+};
+let aiAbort = null;
+
+function loadAiSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(AI_SETTINGS_KEY) ?? 'null');
+    if (!saved) return;
+    styleInputs.aiProvider.value = saved.provider ?? 'anthropic';
+    styleInputs.aiModel.value = saved.model ?? AI_DEFAULT_MODELS[styleInputs.aiProvider.value];
+    styleInputs.aiKey.value = saved.key ?? '';
+    styleInputs.aiBase.value = saved.baseUrl ?? '';
+    styleInputs.aiRemember.checked = true;
+  } catch {
+    localStorage.removeItem(AI_SETTINGS_KEY);
+  }
+}
+
+function saveAiSettings() {
+  if (!styleInputs.aiRemember.checked) {
+    localStorage.removeItem(AI_SETTINGS_KEY);
+    return;
+  }
+  localStorage.setItem(AI_SETTINGS_KEY, JSON.stringify({
+    provider: styleInputs.aiProvider.value,
+    model: styleInputs.aiModel.value.trim(),
+    key: styleInputs.aiKey.value.trim(),
+    baseUrl: styleInputs.aiBase.value.trim(),
+  }));
+}
+
+function aiStatus(text, isError = false) {
+  styleInputs.aiStatus.textContent = text;
+  styleInputs.aiStatus.classList.toggle('is-error', isError);
+}
+
+const firstStop = (paint) => (typeof paint === 'string' ? paint : paint?.stops?.[0]);
+const asHex = (value) => (/^#[0-9a-f]{6}$/i.test(value ?? '') ? value.toLowerCase() : /^#[0-9a-f]{3}$/i.test(value ?? '') ? `#${[...value.slice(1)].map((c) => c + c).join('')}`.toLowerCase() : null);
+const setColour = (input, paint) => {
+  const value = asHex(firstStop(paint));
+  if (value) input.value = value;
+};
+const setSelect = (select, value) => {
+  select.value = [...select.options].some((option) => option.value === value) ? value : '';
+};
+
+/** Show an AI design in the controls, as far as they can show it. */
+function showDesign(format, style) {
+  if (format === 'qr') {
+    // No preset in the design means none: classic is the empty preset.
+    styleInputs.preset.value = style.preset ?? 'classic';
+    setSelect(styleInputs.shape, style.modules?.shape ?? '');
+    setSelect(styleInputs.eyeFrame, style.eyes?.frame ?? '');
+    setSelect(styleInputs.eyeBall, style.eyes?.ball ?? '');
+    setColour(styleInputs.foreground, style.colors?.foreground);
+    setColour(styleInputs.eyeColour, style.colors?.eyeBall ?? style.colors?.eyeFrame ?? style.colors?.foreground);
+    setColour(styleInputs.background, style.colors?.background);
+    styleInputs.frameText.value = style.frame?.text ?? '';
+    if (style.logo?.size != null) {
+      styleInputs.logoSize.value = String(Math.round(style.logo.size * 100));
+      styleInputs.logoSizeValue.textContent = `${styleInputs.logoSize.value}%`;
+    }
+    if (style.logo?.shape) styleInputs.logoShape.value = style.logo.shape;
+  } else {
+    if (style.bars) styleInputs.barShape.value = style.bars;
+    if (style.height != null) {
+      styleInputs.barHeight.value = String(style.height);
+      styleInputs.barHeightValue.textContent = styleInputs.barHeight.value;
+    }
+    const bars = style.colors?.bars;
+    setColour(styleInputs.barColour, bars);
+    const last = typeof bars === 'string' ? bars : bars?.stops?.at(-1);
+    if (asHex(last)) styleInputs.barFade.value = asHex(last);
+    fadeTouched = styleInputs.barFade.value !== styleInputs.barColour.value;
+    setColour(styleInputs.barBackground, style.colors?.background);
+    styleInputs.barNoCaption.checked = style.caption === false;
+    styleInputs.barCaption.disabled = style.caption === false;
+    styleInputs.barCaption.value = typeof style.caption === 'string' ? style.caption : '';
+  }
+}
+
+function clearAiDesign(message = 'AI design removed.') {
+  aiDesign = null;
+  touched.clear();
+  styleInputs.aiUndo.hidden = true;
+  aiStatus(message);
+}
+
+/** Restore the controls as they were before the AI design. */
+function undoAiDesign() {
+  const before = aiDesign?.before;
+  clearAiDesign();
+  if (before) for (const [input, value, checked] of before) {
+    input.value = value;
+    if (checked != null) input.checked = checked;
+  }
+  styleInputs.barCaption.disabled = styleInputs.barNoCaption.checked;
+  styleInputs.logoSizeValue.textContent = `${styleInputs.logoSize.value}%`;
+  styleInputs.barHeightValue.textContent = styleInputs.barHeight.value;
+  scheduleStyled();
+}
+
+function snapshotControls() {
+  const inputs = [...styleInputs.qrStyle.querySelectorAll('select, input:not([type="file"])'), ...styleInputs.barStyle.querySelectorAll('select, input')];
+  return inputs.map((input) => [input, input.value, input.type === 'checkbox' ? input.checked : null]);
+}
+
+async function designWithAi() {
+  if (aiAbort) {
+    aiAbort.abort();
+    return;
+  }
+  const brief = styleInputs.aiBrief.value.trim();
+  const data = styleInputs.payload.value.trim();
+  const provider = styleInputs.aiProvider.value;
+  const model = styleInputs.aiModel.value.trim();
+  const apiKey = styleInputs.aiKey.value.trim();
+  const baseUrl = styleInputs.aiBase.value.trim();
+  if (!api) return aiStatus('The engine is still loading; try again in a moment.', true);
+  if (!brief) return aiStatus('Describe the look you want first, or press Surprise me.', true);
+  if (!data) return aiStatus('Add your content first: the design is checked against it.', true);
+  if (!model) {
+    styleInputs.aiSettings.open = true;
+    return aiStatus('Enter a model ID under Model and key.', true);
+  }
+  if (!apiKey && !baseUrl) {
+    styleInputs.aiSettings.open = true;
+    return aiStatus('Enter your API key under Model and key (or a proxy base URL).', true);
+  }
+  saveAiSettings();
+  const format = currentFormat;
+  aiAbort = new AbortController();
+  styleInputs.aiDesign.innerHTML = 'Stop <span aria-hidden="true">■</span>';
+  aiStatus('Designing… the model proposes, this page draws and checks. This can take up to a minute.');
+  try {
+    const { createDesigner } = await import('./assets/ai.js?v=__BUILD__');
+    const designer = createDesigner({
+      provider,
+      model,
+      apiKey: apiKey || undefined,
+      baseUrl: baseUrl || undefined,
+      browser: provider === 'anthropic',
+      qr: api,
+      maxTokens: 16000,
+      timeoutMs: 180_000,
+    });
+    const logo = format === 'qr' && styleLogo ? { ...styleLogo } : undefined;
+    const { style, report, attempts } = await designer.generate({ format, data, prompt: brief, logo, signal: aiAbort.signal });
+    if (format !== currentFormat) return aiStatus('The format changed while designing, so the design was not applied.');
+    const before = aiDesign?.before ?? snapshotControls();
+    aiDesign = { format, style, before };
+    touched.clear();
+    showDesign(format, style);
+    styleInputs.aiUndo.hidden = false;
+    const tries = attempts.length === 1 ? '' : ` after ${attempts.length} tries`;
+    aiStatus(`Designed${tries} and verified (score ${report.score}). Change any control to adjust it.`);
+    renderStyled();
+  } catch (error) {
+    if (error?.name === 'AbortError' || aiAbort?.signal.aborted) {
+      aiStatus('Stopped.');
+    } else if (error?.name === 'DesignError' && error.attempts?.length) {
+      const last = error.attempts.at(-1);
+      const why = last.errors?.[0] ?? last.error ?? error.message;
+      aiStatus(`No scannable design after ${error.attempts.length} tries. Last problem: ${why}`, true);
+    } else {
+      aiStatus(`Could not design it: ${error?.message ?? error}`, true);
+    }
+  } finally {
+    aiAbort = null;
+    styleInputs.aiDesign.innerHTML = 'Design it <span aria-hidden="true">↗</span>';
+  }
+}
+
+function surprise() {
+  const list = currentFormat === 'qr' ? SURPRISES.qr : SURPRISES.bar;
+  const options = list.filter((brief) => brief !== styleInputs.aiBrief.value);
+  styleInputs.aiBrief.value = options[Math.floor(Math.random() * options.length)];
+  styleInputs.aiBrief.focus();
+}
+
+styleInputs.aiSettings = $('#ai-settings');
+styleInputs.aiDesign.addEventListener('click', designWithAi);
+styleInputs.aiSurprise.addEventListener('click', surprise);
+styleInputs.aiUndo.addEventListener('click', undoAiDesign);
+styleInputs.aiProvider.addEventListener('change', () => {
+  styleInputs.aiModel.value = AI_DEFAULT_MODELS[styleInputs.aiProvider.value];
+  styleInputs.aiModel.placeholder = styleInputs.aiProvider.value === 'anthropic' ? '' : 'Your provider\'s model ID';
+});
+styleInputs.aiRemember.addEventListener('change', saveAiSettings);
+loadAiSettings();
+
 styleInputs.form.addEventListener('input', (event) => {
   if (event.target === styleInputs.logo) return;
+  // The AI panel's own fields change nothing in the drawing.
+  if (AI_INPUTS.has(event.target.id)) return;
+  if (aiDesign) {
+    if (event.target === styleInputs.preset) clearAiDesign('A preset starts over, so the AI design was set aside.');
+    else if (event.target !== styleInputs.payload && event.target !== styleInputs.format) touched.add(event.target);
+  }
   if (event.target === styleInputs.format) setFormat(styleInputs.format.value);
   if (event.target === styleInputs.barHeight) styleInputs.barHeightValue.textContent = styleInputs.barHeight.value;
   if (event.target === styleInputs.barColour && !fadeTouched) styleInputs.barFade.value = styleInputs.barColour.value;
