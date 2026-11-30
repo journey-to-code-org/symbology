@@ -191,12 +191,16 @@ const { svg, style, report } = await designer.generate({
   prompt: 'Elegant navy and gold for a law firm business card',
   logo: { svg: logoMarkup },   // yours always wins; or drawLogo: true for a simple model-drawn mark
 });
+
+// Barcodes too: format is code128, code39 or ean13 (no logo). The result is read back across the bars.
+const ticket = await designer.generate({ format: 'code128', data: 'TICKET-42', prompt: 'a neon festival wristband' });
 ```
 
 Keep keys on a server; in a browser, set `baseUrl` to your own proxy. If you
 make your own model calls, `toolDefinitions` (Anthropic, OpenAI, plain JSON
 Schema) and `style.schema.json` describe the style object, and
-`styledQr()` does the checking.
+`styledQr()` does the checking. For barcodes, the same comes as
+`barcodeToolDefinitions`, `barcode-style.schema.json` and `styledBarcode()`.
 
 An MCP server ships as `symbology-mcp`. With it, Claude Desktop, Cursor,
 Cline and other MCP clients can design codes with their own model, and no
@@ -206,7 +210,8 @@ key reaches this package:
 { "mcpServers": { "symbology": { "command": "npx", "args": ["-y", "-p", "@journey-to-code/symbology", "symbology-mcp"] } } }
 ```
 
-It provides `design_qr`, `list_presets` and `describe_style_schema`. It
+It provides `design_qr`, `design_barcode` (Code 128, Code 39, EAN-13),
+`list_presets` and `describe_style_schema`. It
 accepts both stateless 2026-07-28 requests and the older `initialize`
 handshake.
 

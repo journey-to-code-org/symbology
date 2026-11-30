@@ -2,7 +2,7 @@
 // every description says what a field does to the printed code. `normalizeStyle` in style.js is
 // the enforcing check; this schema is what tools and models are shown. A test keeps them in step.
 
-import { EYE_BALLS, EYE_FRAMES, MAX_LOGO_SIZE, MIN_MODULE_SCALE, MODULE_SHAPES, PRESETS } from './style.js';
+import { BAR_SHAPES, EYE_BALLS, EYE_FRAMES, MAX_LOGO_SIZE, MIN_MODULE_SCALE, MODULE_SHAPES, PRESETS } from './style.js';
 
 const color = {
   type: 'string',
@@ -127,5 +127,37 @@ export const styleWithLogoSchema = {
         },
       },
     },
+  },
+};
+
+/** The style object `styledBarcode()` accepts, for Code 128, Code 39 and EAN-13. */
+export const barcodeStyleSchema = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  $id: 'https://github.com/journey-to-code-org/symbology/barcode-style.schema.json',
+  title: 'Symbology barcode style',
+  description:
+    'How to draw a linear barcode (Code 128, Code 39 or EAN-13). A scanner reads it along one line across the bars, so bar colours must be clearly darker than a light, solid background. Anything outside these limits is refused.',
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    bars: {
+      enum: BAR_SHAPES,
+      description: 'square is the classic look; rounded softens the corners; pill rounds each end fully; skyline gives bars uneven tops like a city skyline; wave lifts and drops the bars along a gentle curve. Every shape keeps a band where all bars are whole.',
+    },
+    colors: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        bars: { ...paint, description: 'The bars: a solid colour, or a gradient (linear, angle 0 runs left to right) whose every stop is clearly darker than the background.' },
+        background: { ...color, description: 'Solid and light. Keep it the lightest colour in the design.' },
+      },
+    },
+    height: { type: 'number', minimum: 20, maximum: 120, description: 'Bar height in modules (a module is the narrowest bar). 40 to 60 suits most uses; taller is easier to scan.' },
+    caption: {
+      anyOf: [{ type: 'string', maxLength: 40 }, { const: false }, { type: 'null' }],
+      description: 'Text under the bars. null (or leave it out) shows the encoded data, which is usual; a short label such as ADMIT ONE replaces it; false shows nothing.',
+    },
+    minContrast: { type: 'number', minimum: 3, maximum: 21, description: 'Least contrast ratio allowed between each bar colour and the background. Default 4.' },
+    title: { type: 'string', maxLength: 200, description: 'Accessible name, for example "Barcode for ticket 42".' },
   },
 };

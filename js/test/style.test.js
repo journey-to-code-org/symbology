@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadQr, ROLES } from '../qr.js';
-import { styledQr, styledBarcode, BAR_SHAPES, normalizeStyle, sanitizeLogoSvg, checkUrl, contrast, parseColor, PRESETS, MODULE_SHAPES, EYE_FRAMES, EYE_BALLS } from '../style.js';
+import { styledQr, styledBarcode, normalizeBarcodeStyle, BAR_SHAPES, normalizeStyle, sanitizeLogoSvg, checkUrl, contrast, parseColor, PRESETS, MODULE_SHAPES, EYE_FRAMES, EYE_BALLS } from '../style.js';
 import { styleSchema } from '../schema.js';
 import { wasmPath, frameOf } from './load.js';
 
@@ -168,6 +168,15 @@ test('the JSON Schema offers exactly what the renderer accepts', () => {
   const { warnings } = normalizeStyle(Object.fromEntries(Object.keys(props).map((key) => [key, undefined])));
   assert.deepEqual(warnings, [], 'every schema field is a style field');
   for (const preset of Object.values(PRESETS)) assert.deepEqual(normalizeStyle(preset).errors, []);
+});
+
+test('the barcode JSON Schema offers exactly what the barcode renderer accepts', async () => {
+  const { barcodeStyleSchema } = await import('../schema.js');
+  const props = barcodeStyleSchema.properties;
+  assert.deepEqual(props.bars.enum, BAR_SHAPES);
+  const { warnings } = normalizeBarcodeStyle(Object.fromEntries(Object.keys(props).map((key) => [key, undefined])));
+  assert.deepEqual(warnings, [], 'every schema field is a barcode style field');
+  assert.deepEqual(Object.keys(props.colors.properties), ['bars', 'background']);
 });
 
 test('styled barcodes: every format and bar shape reads back, and bad styles are refused', () => {

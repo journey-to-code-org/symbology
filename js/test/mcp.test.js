@@ -39,6 +39,33 @@ test('refusals are tool errors the model can act on', async () => {
   assert.equal(call.result.structuredContent.svg, null);
 });
 
+test('design_barcode draws each format, verified, and refusals say what to change', async () => {
+  const { handle } = createServer({ qr });
+  const list = await handle({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: meta });
+  const tool = list.result.tools.find((entry) => entry.name === 'design_barcode');
+  assert.deepEqual(tool.inputSchema.required, ['format', 'data']);
+  assert.ok(tool.inputSchema.properties.style.properties.bars);
+  for (const [format, data, expected] of [['code128', 'TICKET-42', 'TICKET-42'], ['code39', 'HELLO-39', 'HELLO-39'], ['ean13', '400638133393', '4006381333931']]) {
+    const call = await handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { ...meta, name: 'design_barcode', arguments: { format, data, style: { bars: 'wave', colors: { bars: { type: 'linear', stops: ['#0b2545', '#5a1e3c'] } } } } } });
+    assert.equal(call.result.isError, false, format);
+    assert.equal(call.result.structuredContent.data, expected);
+    assert.match(call.result.structuredContent.svg, /^<svg/);
+    assert.match(call.result.content[0].text, new RegExp(`reads back as ${expected}`));
+  }
+  const pale = await handle({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { ...meta, name: 'design_barcode', arguments: { format: 'code128', data: 'A1', style: { colors: { bars: '#eeeeee' } } } } });
+  assert.equal(pale.result.isError, true);
+  assert.match(pale.result.content[0].text, /Fix these and call design_barcode again/);
+  assert.match(pale.result.content[0].text, /contrast/);
+  const short = await handle({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { ...meta, name: 'design_barcode', arguments: { format: 'ean13', data: '123' } } });
+  assert.match(short.result.content[0].text, /12 digits/);
+  const unknown = await handle({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { ...meta, name: 'design_barcode', arguments: { format: 'pdf417', data: 'x' } } });
+  assert.equal(unknown.result.isError, true);
+  const schema = await handle({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { ...meta, name: 'describe_style_schema', arguments: { kind: 'barcode' } } });
+  assert.ok(schema.result.structuredContent.schema.properties.bars);
+  const qrSchema = await handle({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { ...meta, name: 'describe_style_schema', arguments: {} } });
+  assert.ok(qrSchema.result.structuredContent.schema.properties.eyes);
+});
+
 test('protocol errors: unknown version, missing version, unknown tool and method', async () => {
   const { handle } = createServer({ qr });
   const old = await handle({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '1900-01-01' } } });

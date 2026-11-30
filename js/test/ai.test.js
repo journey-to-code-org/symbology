@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadQr } from '../qr.js';
-import { createDesigner, DesignError, extractJson, toolDefinitions } from '../ai.js';
+import { barcodeToolDefinitions, createDesigner, DesignError, extractJson, FORMATS, toolDefinitions } from '../ai.js';
 import { wasmPath } from './load.js';
 
 const qr = await loadQr(readFileSync(wasmPath));
@@ -114,4 +114,59 @@ test('tool definitions are ready for each provider', () => {
   assert.equal(toolDefinitions.anthropic.input_schema.type, 'object');
   assert.equal(toolDefinitions.anthropic.input_schema.$schema, undefined);
   assert.equal(toolDefinitions.openai.function.parameters.type, 'object');
+});
+
+const goodBars = JSON.stringify({ bars: 'pill', colors: { bars: { type: 'linear', stops: ['#0b2545', '#5a1e3c'] }, background: '#fffaf0' }, height: 50, title: 'Ticket' });
+
+test('barcodes: each format is designed with the barcode schema and verified by reading it back', async () => {
+  for (const [format, data, expected] of [['code128', 'TICKET-42', 'TICKET-42'], ['code39', 'HELLO-39', 'HELLO-39'], ['ean13', '400638133393', '4006381333931']]) {
+    const { fetch, requests } = fakeFetch('anthropic', [goodBars]);
+    const designer = createDesigner({ model: 'm', apiKey: 'k', fetch, qr });
+    const { svg, style, report } = await designer.generate({ format, data, prompt: 'festival wristband', brand: { colors: ['#0b2545'] } });
+    assert.ok(report.ok, format);
+    assert.equal(report.data, expected);
+    assert.equal(style.bars, 'pill');
+    assert.match(svg, /<linearGradient id="symbology-bars"/);
+    const [{ body }] = requests;
+    assert.match(body.system, /linear barcodes/);
+    assert.match(body.system, /"bars"/, 'the barcode schema, not the QR one');
+    assert.doesNotMatch(body.system, /"eyes"/);
+    assert.match(body.messages[0].content, new RegExp(`Data: ${data}`));
+    assert.match(body.messages[0].content, /Brief: festival wristband/);
+  }
+});
+
+test('barcodes: refusals go back to the model, and base styles are layered under the proposal', async () => {
+  const pale = JSON.stringify({ bars: 'wave', colors: { bars: '#dddddd' } });
+  const { fetch, requests } = fakeFetch('openai', [pale, JSON.stringify({ bars: 'wave', colors: { bars: '#123456' } })]);
+  const designer = createDesigner({ provider: 'openai', model: 'm', apiKey: 'k', fetch, qr });
+  const { style, report, attempts } = await designer.generate({ format: 'code128', data: 'A-1', base: { height: 70, colors: { background: '#fff8dc' }, caption: 'ADMIT ONE' } });
+  assert.ok(report.ok);
+  assert.equal(attempts.length, 2);
+  assert.match(attempts[0].errors.join(), /contrast/);
+  assert.match(requests[1].body.messages.at(-1).content, /refused/);
+  assert.deepEqual(style.colors, { background: '#fff8dc', bars: '#123456' });
+  assert.equal(style.height, 70);
+  assert.equal(style.caption, 'ADMIT ONE');
+});
+
+test('barcodes: bad input is explained before any model call', async () => {
+  let called = false;
+  const fetch = async () => { called = true; throw new Error('no'); };
+  const designer = createDesigner({ model: 'm', apiKey: 'k', fetch, qr });
+  await assert.rejects(designer.generate({ format: 'pdf417', data: 'x' }), /format must be one of qr, code128, code39, ean13/);
+  await assert.rejects(designer.generate({ format: 'code128', data: '' }), /what the barcode holds/);
+  await assert.rejects(designer.generate({ format: 'code128', data: 'x', logo: { svg: LOGO } }), /take no logo/);
+  await assert.rejects(designer.generate({ format: 'ean13', data: '1', drawLogo: true }), /take no logo/);
+  assert.equal(called, false);
+  assert.deepEqual(FORMATS, ['qr', 'code128', 'code39', 'ean13']);
+  // Data the format cannot hold comes back from the renderer, and the model cannot fix it.
+  const stuck = createDesigner({ model: 'm', apiKey: 'k', fetch: fakeFetch('anthropic', [goodBars]).fetch, qr, maxAttempts: 2 });
+  await assert.rejects(stuck.generate({ format: 'ean13', data: '123' }), (error) => error instanceof DesignError && /12 digits/.test(error.attempts[0].errors.join()));
+});
+
+test('barcode tool definitions are ready for each provider', () => {
+  assert.equal(barcodeToolDefinitions.anthropic.name, 'design_barcode');
+  assert.equal(barcodeToolDefinitions.anthropic.input_schema.$schema, undefined);
+  assert.deepEqual(Object.keys(barcodeToolDefinitions.openai.function.parameters.properties), ['bars', 'colors', 'height', 'caption', 'minContrast', 'title']);
 });
