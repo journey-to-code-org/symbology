@@ -31,7 +31,6 @@
         <a href="#scan">Scan</a>
 
         <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false" aria-label="Switch to dark mode"><span aria-hidden="true">◐</span></button>
-        <button id="egg-trigger" class="egg-trigger" type="button" aria-expanded="false" aria-controls="egg-popover"><span aria-hidden="true">✳</span> Egg</button>
         <a class="source-link" href="https://github.com/journey-to-code-org/symbology">Source <span aria-hidden="true">↗</span></a>
       </nav>
     </header>
@@ -50,7 +49,7 @@
         </div>
         <div class="hero-art">
           <div class="art-card art-qr"><span class="art-caption">01 / MATRIX</span><div id="hero-qr" class="generated" role="img" aria-label="A QR code, generated in your browser"></div></div>
-          <div class="art-card art-bar"><span class="art-caption">02 / LINEAR</span><div id="hero-bar" class="generated bar-generated" role="img" aria-label="A Code 128 barcode, generated in your browser"></div><span class="bar-label">A little signal, anywhere.</span></div>
+          <div class="art-card art-bar"><span class="art-caption">02 / LINEAR</span><div id="hero-bar" class="generated bar-generated" role="img" aria-label="A Code 128 barcode, generated in your browser"></div><span class="bar-label">Scan us. Something's hiding.</span></div>
           <span class="art-star">✳</span>
           <span class="art-note">NO CLOUD<br>REQUIRED</span>
         </div>
@@ -217,6 +216,7 @@ if (!report.ok) console.log(report.errors); // what to change, in plain words</c
             <div id="scan-result" class="scan-result" hidden>
               <span class="result-label">FOUND <span id="result-type"></span></span>
               <p id="result-data"></p>
+              <p id="result-egg" class="result-egg" hidden>✳ You found an easter egg: <strong id="result-egg-name"></strong>. <a id="result-egg-link" href="#">Open it ↗</a></p>
               <button id="copy-result" class="copy-button" type="button">Copy result <span aria-hidden="true">□</span></button>
             </div>
           </div>
@@ -235,15 +235,6 @@ if (!report.ok) console.log(report.errors); // what to change, in plain words</c
         </div>
       </section>
     </main>
-
-    <div id="egg-popover" class="egg-popover" role="dialog" aria-label="Easter egg" hidden>
-      <button id="egg-close" class="egg-close" type="button" aria-label="Close">×</button>
-      <div id="egg-art" class="egg-art" role="img" aria-label="A styled QR easter-egg code"></div>
-      <p class="egg-caption"><strong id="egg-name">Finding one…</strong><span id="egg-note"></span></p>
-      <div class="egg-actions">
-        <button id="egg-next" class="egg-next" type="button" disabled>Another one <span aria-hidden="true">↻</span></button>
-      </div>
-    </div>
 
     <footer>
       <a class="wordmark" href="#top"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>symbology<span class="wordmark-dot">.</span></span></a>

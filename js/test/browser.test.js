@@ -290,34 +290,86 @@ test('the demo has dark mode that follows the system, can be overridden, and rem
   await context.close();
 });
 
-test('the hero is generated, and a hidden header egg opens a random verified code', { skip: !chrome && 'no Chrome' }, async () => {
+/** Paint `markup` at `width` px and return 8-bit luma, as a phone camera would see the card. */
+const paintToLuma = (page, markup, width) => page.evaluate(async ({ svg, width }) => {
+  const image = new Image();
+  image.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  await image.decode();
+  const height = Math.round((width * image.naturalHeight) / image.naturalWidth);
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, width, height);
+  context.drawImage(image, 0, 0, width, height);
+  const { data } = context.getImageData(0, 0, width, height);
+  const luma = Array.from({ length: width * height }, (_, i) => Math.round((data[i * 4] * 299 + data[i * 4 + 1] * 587 + data[i * 4 + 2] * 114) / 1000));
+  return { width, height, luma };
+}, { svg: markup, width });
+
+test('the hero cards are a random styled QR and barcode, and scanning each one reveals its egg', { skip: !chrome && 'no Chrome' }, async () => {
+  const { EGGS, eggFromScan } = await import('../../site/eggs.js');
+  const qr = await loadQr(wasm);
   const page = await browser.newPage();
   await page.goto(`${base}/symbology/`);
   await page.locator('#hero-qr svg').waitFor();
   await page.locator('#hero-bar svg').waitFor();
-  assert.match(await page.locator('#hero-qr').innerHTML(), /<svg[^>]*viewBox/);
-  assert.match(await page.locator('#hero-bar').innerHTML(), /<svg[^>]*viewBox/);
-  assert.equal(await page.locator('#eggs, .eggs-section').count(), 0, 'the eggs live in the header, not a section');
-  assert.equal(await page.locator('nav a[href="#eggs"]').count(), 0, 'no visible Eggs link');
-  assert.equal(await page.locator('#egg-popover').isHidden(), true, 'closed until found');
-  await page.locator('#egg-trigger').click();
-  await page.locator('#egg-art svg').waitFor();
-  assert.equal(await page.locator('#egg-popover').isVisible(), true);
-  const first = await page.locator('#egg-name').textContent();
-  const names = new Set([first]);
+  assert.equal(await page.locator('#egg-trigger, #egg-popover, #eggs').count(), 0, 'no eggs in the nav or a section');
+
+  // The QR card decodes to its egg's page.
+  const qrSlug = await page.locator('#hero-qr').getAttribute('data-egg');
+  const qrFrame = await paintToLuma(page, await page.locator('#hero-qr').innerHTML(), 360);
+  const qrText = qr.decodeText({ ...qrFrame, luma: Uint8Array.from(qrFrame.luma) });
+  assert.equal(eggFromScan(qrText)?.slug, qrSlug, `the QR card reveals its egg: ${qrText}`);
+
+  // The barcode card decodes to its egg's code.
+  const barSlug = await page.locator('#hero-bar').getAttribute('data-egg');
+  const barFrame = await paintToLuma(page, await page.locator('#hero-bar').innerHTML(), 720);
+  const barScan = qr.scanFrame({ ...barFrame, luma: Uint8Array.from(barFrame.luma) });
+  assert.equal(eggFromScan(barScan.data)?.slug, barSlug, `the barcode card reveals its egg: ${barScan.data}`);
+  assert.notEqual(qrSlug, barSlug, 'the two cards hold different eggs');
+  assert.ok(EGGS.some((egg) => egg.slug === qrSlug) && EGGS.some((egg) => egg.slug === barSlug));
+  await page.close();
+
+  // A fresh pair on each load.
+  const pairs = new Set();
   for (let i = 0; i < 8; i++) {
-    await page.locator('#egg-next').click();
-    await page.waitForFunction(() => document.querySelector('#egg-art svg'));
-    names.add(await page.locator('#egg-name').textContent());
+    const again = await browser.newPage();
+    await again.goto(`${base}/symbology/`);
+    await again.locator('#hero-bar svg').waitFor();
+    pairs.add(`${await again.locator('#hero-qr').getAttribute('data-egg')}/${await again.locator('#hero-bar').getAttribute('data-egg')}`);
+    await again.close();
   }
-  assert.ok(names.size >= 3, `eggs vary: ${[...names].join(', ')}`);
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('#egg-popover').isHidden(), true, 'Escape closes it');
+  assert.ok(pairs.size >= 2, `the eggs change between loads: ${[...pairs].join(', ')}`);
 });
 
-test('every code links to a page that exists on the site: the hero and each easter egg', { skip: !chrome && 'no Chrome' }, async () => {
+test("the demo's scanner reveals the egg when it reads a hero card", { skip: !chrome && 'no Chrome' }, async () => {
+  const page = await browser.newPage();
+  await page.goto(`${base}/symbology/`);
+  await page.locator('#hero-bar svg').waitFor();
+  const slug = await page.locator('#hero-bar').getAttribute('data-egg');
+  const markup = (await page.locator('#hero-bar').innerHTML()).replace('<svg ', '<svg width="900" ');
+  await page.locator('#image-file').setInputFiles({ name: 'card.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(markup) });
+  await page.locator('#result-egg:not([hidden])').waitFor();
+  const { EGGS } = await import('../../site/eggs.js');
+  const egg = EGGS.find((e) => e.slug === slug);
+  assert.equal(await page.locator('#result-egg-name').textContent(), egg.name);
+  assert.equal(await page.locator('#result-egg-link').getAttribute('href'), egg.url);
+  assert.match(await page.locator('#scan-status').textContent(), /easter egg/);
+});
+
+test('every hero egg is a code that scans', async () => {
+  const { EGGS } = await import('../../site/eggs.js');
+  const { styledQr } = await import('../style.js');
+  const qr = await loadQr(wasm);
+  for (const egg of EGGS) {
+    assert.ok(styledQr(qr, egg.url, egg.style).report.ok, `${egg.name}: QR verifies`);
+    assert.ok(qr.encodeCode128(egg.code).width < 220, `${egg.name}: barcode stays short enough for the card`);
+  }
+});
+
+test('every easter egg links to a page that exists on the site', { skip: !chrome && 'no Chrome' }, async () => {
   const { EGGS, SITE_BASE } = await import('../../site/eggs.js');
-  const targets = [{ name: 'hero', url: `${SITE_BASE}hero/`, heading: /Made with Symbology/ }, ...EGGS.map((egg) => ({ name: egg.name, url: egg.url, heading: new RegExp(egg.name) }))];
+  const targets = [...EGGS.map((egg) => ({ name: egg.name, url: egg.url, heading: new RegExp(egg.name) }))];
   for (const target of targets) {
     assert.ok(target.url.startsWith(SITE_BASE), `${target.name} points at the site: ${target.url}`);
     const path = new URL(target.url).pathname.replace(/^\/symbology/, '');
